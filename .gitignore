@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+web/node_modules/
+
+# frontend build output
+web/dist/
+
+# Go binary
+bin/
+
+# local data
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# embedded frontend build artifacts (keep placeholder)
+server/internal/webui/dist/*
+!server/internal/webui/dist/.gitkeep
+
+# misc
+.DS_Store
+*.log
