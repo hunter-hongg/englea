@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { CloseButton } from './CloseButton';
 
 interface DrawerProps {
   title: string;
@@ -30,21 +31,7 @@ export function Drawer({ title, subtitle, onClose, children }: DrawerProps) {
             <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
             {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            aria-label="关闭"
-            className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-            onClick={onClose}
-          >
-            <svg viewBox="0 0 20 20" fill="none" className="h-5 w-5" aria-hidden="true">
-              <path
-                d="M5 5l10 10M15 5L5 15"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
       </aside>

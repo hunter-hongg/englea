@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useConfirmAction } from '../hooks/useConfirmAction';
 import { useAppStore } from '../store';
 import type { Deck } from '../types';
 import { errorMessage, formatDateTime } from '../utils';
 import { btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ErrorBanner } from './ErrorBanner';
 import { Modal } from './Modal';
 
 type FormMode = { kind: 'create' } | { kind: 'rename'; deck: Deck };
@@ -22,10 +24,7 @@ export function DeckHome() {
   const [name, setName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  const [deleteTarget, setDeleteTarget] = useState<Deck | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const deckDelete = useConfirmAction<Deck>();
 
   useEffect(() => {
     void loadDecks();
@@ -56,20 +55,6 @@ export function DeckHome() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await deleteDeck(deleteTarget.id);
-      setDeleteTarget(null);
-    } catch (err) {
-      setDeleteError(errorMessage(err, '删除失败'));
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-12">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -88,12 +73,11 @@ export function DeckHome() {
       </header>
 
       {decksError && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <span>{decksError}</span>
-          <button type="button" className={btnSecondary} onClick={() => void loadDecks()}>
-            重试
-          </button>
-        </div>
+        <ErrorBanner
+          className="mt-6"
+          message={decksError}
+          onRetry={() => void loadDecks()}
+        />
       )}
 
       {decksLoading && decks.length === 0 ? (
@@ -149,10 +133,7 @@ export function DeckHome() {
                   <button
                     type="button"
                     className={`${btnGhost} text-red-600 hover:bg-red-50 hover:text-red-700`}
-                    onClick={() => {
-                      setDeleteTarget(deck);
-                      setDeleteError(null);
-                    }}
+                    onClick={() => deckDelete.request(deck)}
                   >
                     删除
                   </button>
@@ -205,17 +186,19 @@ export function DeckHome() {
         </Modal>
       )}
 
-      {deleteTarget && (
+      {deckDelete.target && (
         <ConfirmDialog
           title="删除词库"
-          message={`确定要删除词库“${deleteTarget.name}”吗？\n将同时删除其中的 ${deleteTarget.wordCount} 个单词，此操作不可恢复。`}
+          message={`确定要删除词库“${deckDelete.target.name}”吗？\n将同时删除其中的 ${deckDelete.target.wordCount} 个单词，此操作不可恢复。`}
           confirmText="删除词库"
-          loading={deleting}
-          error={deleteError}
-          onConfirm={() => void handleDelete()}
-          onCancel={() => {
-            if (!deleting) setDeleteTarget(null);
-          }}
+          loading={deckDelete.loading}
+          error={deckDelete.error}
+          onConfirm={() =>
+            void deckDelete.confirm(async (deck) => {
+              await deleteDeck(deck.id);
+            }, '删除失败')
+          }
+          onCancel={deckDelete.cancel}
         />
       )}
     </div>

@@ -6,7 +6,9 @@ import {
   emptyWordForm,
   isValidDate,
   isValidNumber,
+  senseKey,
   validateWordForm,
+  validateWordFormDetailed,
   wordToForm,
 } from './validation';
 
@@ -63,6 +65,9 @@ describe('validation helpers', () => {
     expect(isValidNumber('Infinity')).toBe(false);
     expect(isValidNumber('')).toBe(false);
     expect(isValidNumber('0x10')).toBe(false);
+    expect(isValidNumber('1_000')).toBe(false);
+    expect(isValidNumber('0x1p2')).toBe(false);
+    expect(senseKey('v.', '跑')).not.toBe(senseKey('n.', '跑'));
 
     expect(isValidDate('2026-12-17')).toBe(true);
     expect(isValidDate('2024-02-29')).toBe(true);
@@ -195,6 +200,26 @@ describe('validateWordForm', () => {
     const missingRequiredMulti = validForm();
     missingRequiredMulti.customValues[5] = [];
     expect(validateWordForm(missingRequiredMulti, fields)).toBe('自定义字段“场景”为必填');
+  });
+
+  it('attributes validation errors to individual fields', () => {
+    const form = validForm();
+    form.spelling = '  ';
+    form.senses = [
+      { pos: '', definition: '跑' },
+      { pos: 'v.', definition: '跑' },
+      { pos: 'v.', definition: '跑' },
+    ];
+    form.customValues[2] = 'abc';
+    form.customValues[3] = '';
+    const result = validateWordFormDetailed(form, fields);
+    expect(result.fieldErrors.spelling).toBe('拼写不能为空');
+    expect(result.fieldErrors['sense-0-pos']).toBe('请选择词性');
+    expect(result.fieldErrors['sense-2-definition']).toContain('合并或删除重复项');
+    expect(result.fieldErrors['custom-2']).toBe('字段“词频”必须是有效数字');
+    expect(result.fieldErrors['custom-3']).toBe('自定义字段“首次见到”为必填');
+    expect(result.firstError).toBe('拼写不能为空');
+    expect(result.formError).toBeNull();
   });
 
   it('skips required checks in merge mode but still validates formats', () => {

@@ -55,10 +55,10 @@ func TestBasicCustomFieldDefinitionsAndValidation(t *testing.T) {
 
 	// Type is immutable; name/required can be updated.
 	expectError(t, ts.do(http.MethodPatch, "/api/custom-fields/"+itoa(created[0].ID), store.UpdateFieldInput{
-		Type: strPtr("number"),
+		Type: fieldTypePtr(store.FieldTypeNumber),
 	}), http.StatusConflict, "类型不可修改")
 	w := ts.do(http.MethodPatch, "/api/custom-fields/"+itoa(created[0].ID), store.UpdateFieldInput{
-		Name: strPtr("例句集"), Required: boolPtr(true), Type: strPtr("text"),
+		Name: strPtr("例句集"), Required: boolPtr(true), Type: fieldTypePtr(store.FieldTypeText),
 	})
 	expectStatus(t, w, http.StatusOK)
 	patched := decodeJSON[store.CustomField](t, w)
@@ -129,6 +129,8 @@ func TestBasicCustomFieldValuesOnWords(t *testing.T) {
 		msg   string
 	}{
 		{"number not numeric", "abc", freq.ID, "有效数字"},
+		{"number underscores", "1_000", freq.ID, "有效数字"},
+		{"number hex float", "0x1p2", freq.ID, "有效数字"},
 		{"number NaN", "NaN", freq.ID, "有效数字"},
 		{"number Inf", "Inf", freq.ID, "有效数字"},
 		{"date invalid", "2026-02-30", firstSeen.ID, "有效日期"},
@@ -260,7 +262,7 @@ func TestSelectFieldsOptionsAndCascade(t *testing.T) {
 	}), http.StatusBadRequest, "选项名称不能为空")
 	expectError(t, ts.do(http.MethodPost, base, store.CreateFieldInput{
 		Name: "时态", Type: "single_select", Options: []store.FieldOptionInput{{Label: "现在"}, {Label: " 现在 "}},
-	}), http.StatusBadRequest, "选项名称不能重复")
+	}), http.StatusConflict, "选项名称不能重复")
 
 	tense := mustCreateField(t, ts, deck.ID, store.CreateFieldInput{
 		Name: "时态", Type: "single_select", Required: true,
@@ -395,13 +397,13 @@ func TestSelectFieldsOptionsAndCascade(t *testing.T) {
 	}), http.StatusBadRequest, "至少需要一个选项")
 	expectError(t, ts.do(http.MethodPatch, "/api/custom-fields/"+itoa(scene.ID), store.UpdateFieldInput{
 		Options: &[]store.FieldOptionInput{{ID: i64Ptr(businessID), Label: "商务"}, {ID: i64Ptr(academicID), Label: " 商务 "}},
-	}), http.StatusBadRequest, "选项名称不能重复")
+	}), http.StatusConflict, "选项名称不能重复")
 	expectError(t, ts.do(http.MethodPatch, "/api/custom-fields/"+itoa(scene.ID), store.UpdateFieldInput{
 		Options: &[]store.FieldOptionInput{{ID: i64Ptr(tense.Options[0].ID), Label: "别的字段选项"}},
 	}), http.StatusBadRequest, "选项不存在或不属于该字段")
 	expectError(t, ts.do(http.MethodPatch, "/api/custom-fields/"+itoa(scene.ID), store.UpdateFieldInput{
 		Options: &[]store.FieldOptionInput{{Label: "x"}, {Label: "x"}},
-	}), http.StatusBadRequest, "选项名称不能重复")
+	}), http.StatusConflict, "选项名称不能重复")
 
 	// Deleting the field clears all its values.
 	w = ts.do(http.MethodDelete, "/api/custom-fields/"+itoa(scene.ID), nil)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 )
 
 func (s *Store) ListDecks(ctx context.Context) ([]Deck, error) {
@@ -29,7 +30,7 @@ func (s *Store) ListDecks(ctx context.Context) ([]Deck, error) {
 }
 
 func (s *Store) CreateDeck(ctx context.Context, name string) (Deck, error) {
-	trimmed := trimText(name)
+	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		return Deck{}, BadRequest("词库名称不能为空")
 	}
@@ -41,13 +42,12 @@ func (s *Store) CreateDeck(ctx context.Context, name string) (Deck, error) {
 	}
 	defer tx.Rollback()
 
-	var one int
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM decks WHERE name_key = ?`, key).Scan(&one)
-	if err == nil {
-		return Deck{}, Conflict("词库名称已存在")
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	taken, err := existsQuery(ctx, tx, `SELECT 1 FROM decks WHERE name_key = ?`, key)
+	if err != nil {
 		return Deck{}, err
+	}
+	if taken {
+		return Deck{}, Conflict("词库名称已存在")
 	}
 
 	now := nowString()
@@ -66,7 +66,7 @@ func (s *Store) CreateDeck(ctx context.Context, name string) (Deck, error) {
 }
 
 func (s *Store) RenameDeck(ctx context.Context, id int64, name string) (Deck, error) {
-	trimmed := trimText(name)
+	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		return Deck{}, BadRequest("词库名称不能为空")
 	}
@@ -87,13 +87,12 @@ func (s *Store) RenameDeck(ctx context.Context, id int64, name string) (Deck, er
 		return Deck{}, err
 	}
 
-	var otherID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM decks WHERE name_key = ? AND id <> ?`, key, id).Scan(&otherID)
-	if err == nil {
-		return Deck{}, Conflict("词库名称已存在")
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	taken, err := existsQuery(ctx, tx, `SELECT 1 FROM decks WHERE name_key = ? AND id <> ?`, key, id)
+	if err != nil {
 		return Deck{}, err
+	}
+	if taken {
+		return Deck{}, Conflict("词库名称已存在")
 	}
 
 	if _, err := tx.ExecContext(ctx, `UPDATE decks SET name = ?, name_key = ? WHERE id = ?`, trimmed, key, id); err != nil {

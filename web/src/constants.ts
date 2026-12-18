@@ -17,28 +17,33 @@ export const POS_OPTIONS: { value: Pos; label: string }[] = [
 
 export const POS_VALUES: string[] = POS_OPTIONS.map((o) => o.value);
 
-export const FIELD_TYPE_OPTIONS: { value: FieldType; label: string }[] = [
-  { value: 'text', label: '单行文本' },
-  { value: 'textarea', label: '多行文本' },
-  { value: 'number', label: '数字' },
-  { value: 'date', label: '日期' },
-  { value: 'single_select', label: '单选' },
-  { value: 'multi_select', label: '多选' },
-];
+export interface FieldTypeMeta {
+  label: string;
+  select: boolean;
+  multi: boolean;
+}
 
-export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
-  text: '单行文本',
-  textarea: '多行文本',
-  number: '数字',
-  date: '日期',
-  single_select: '单选',
-  multi_select: '多选',
+export const FIELD_TYPE_META: Record<FieldType, FieldTypeMeta> = {
+  text: { label: '单行文本', select: false, multi: false },
+  textarea: { label: '多行文本', select: false, multi: false },
+  number: { label: '数字', select: false, multi: false },
+  date: { label: '日期', select: false, multi: false },
+  single_select: { label: '单选', select: true, multi: false },
+  multi_select: { label: '多选', select: true, multi: true },
 };
 
-export const SELECT_TYPES: FieldType[] = ['single_select', 'multi_select'];
+const FIELD_TYPES = Object.keys(FIELD_TYPE_META) as FieldType[];
+
+export const FIELD_TYPE_OPTIONS: { value: FieldType; label: string }[] = FIELD_TYPES.map(
+  (value) => ({ value, label: FIELD_TYPE_META[value].label }),
+);
+
+export const FIELD_TYPE_LABELS = Object.fromEntries(
+  FIELD_TYPES.map((value) => [value, FIELD_TYPE_META[value].label]),
+) as Record<FieldType, string>;
 
 export function isSelectType(type: FieldType): boolean {
-  return type === 'single_select' || type === 'multi_select';
+  return FIELD_TYPE_META[type].select;
 }
 
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = [

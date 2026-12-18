@@ -9,35 +9,46 @@ import (
 	"strings"
 )
 
-type validatedValue struct {
+type normalizedFieldValue struct {
 	text      *string
 	optionIDs []int64
 }
 
-func validateWordInput(input WordInput) (string, string, []Sense, []string, error) {
-	spelling := trimText(input.Spelling)
+type normalizedWordInput struct {
+	spelling    string
+	spellingKey string
+	senses      []Sense
+	notes       []string
+}
+
+func senseKey(pos Pos, definition string) string {
+	return string(pos) + "\x00" + definition
+}
+
+func normalizeWordInput(input WordInput) (normalizedWordInput, error) {
+	spelling := strings.TrimSpace(input.Spelling)
 	if spelling == "" {
-		return "", "", nil, nil, BadRequest("拼写不能为空")
+		return normalizedWordInput{}, BadRequest("拼写不能为空")
 	}
 	spellingKey := strings.ToLower(spelling)
 
 	if len(input.Senses) == 0 {
-		return "", "", nil, nil, BadRequest("至少需要一条释义")
+		return normalizedWordInput{}, BadRequest("至少需要一条释义")
 	}
 	senses := make([]Sense, 0, len(input.Senses))
 	seen := make(map[string]bool, len(input.Senses))
 	for _, s := range input.Senses {
-		pos := trimText(s.Pos)
-		definition := trimText(s.Definition)
+		pos := Pos(strings.TrimSpace(s.Pos))
+		definition := strings.TrimSpace(s.Definition)
 		if _, ok := PosValues[pos]; !ok {
-			return "", "", nil, nil, BadRequest("词性无效")
+			return normalizedWordInput{}, BadRequest("词性无效")
 		}
 		if definition == "" {
-			return "", "", nil, nil, BadRequest("释义不能为空")
+			return normalizedWordInput{}, BadRequest("释义不能为空")
 		}
-		key := pos + "\x00" + definition
+		key := senseKey(pos, definition)
 		if seen[key] {
-			return "", "", nil, nil, BadRequest("同一单词下不能有重复的词性和释义组合，请合并或删除重复项")
+			return normalizedWordInput{}, BadRequest("同一单词下不能有重复的词性和释义组合，请合并或删除重复项")
 		}
 		seen[key] = true
 		senses = append(senses, Sense{Pos: pos, Definition: definition})
@@ -45,19 +56,24 @@ func validateWordInput(input WordInput) (string, string, []Sense, []string, erro
 
 	notes := make([]string, 0, len(input.Notes))
 	for _, n := range input.Notes {
-		if trimmed := trimText(n); trimmed != "" {
+		if trimmed := strings.TrimSpace(n); trimmed != "" {
 			notes = append(notes, trimmed)
 		}
 	}
-	return spelling, spellingKey, senses, notes, nil
+	return normalizedWordInput{
+		spelling:    spelling,
+		spellingKey: spellingKey,
+		senses:      senses,
+		notes:       notes,
+	}, nil
 }
 
-func validateCustomFieldValues(fields []CustomField, raw []FieldValueInput) (map[int64]validatedValue, error) {
+func validateCustomFieldValues(fields []CustomField, raw []FieldValueInput) (map[int64]normalizedFieldValue, error) {
 	fieldsByID := make(map[int64]CustomField, len(fields))
 	for _, f := range fields {
 		fieldsByID[f.ID] = f
 	}
-	result := make(map[int64]validatedValue)
+	result := make(map[int64]normalizedFieldValue)
 	seenFields := make(map[int64]bool, len(raw))
 
 	for _, rv := range raw {
@@ -70,8 +86,8 @@ func validateCustomFieldValues(fields []CustomField, raw []FieldValueInput) (map
 		}
 		seenFields[f.ID] = true
 
-		if SelectFieldTypes[f.Type] {
-			if rv.TextValue != nil && trimText(*rv.TextValue) != "" {
+		if f.Type.IsSelect() {
+			if rv.TextValue != nil && strings.TrimSpace(*rv.TextValue) != "" {
 				return nil, BadRequest(fmt.Sprintf("字段“%s”为选择字段，不接受文本值", f.Name))
 			}
 			if len(rv.OptionIDs) == 0 {
@@ -92,11 +108,11 @@ func validateCustomFieldValues(fields []CustomField, raw []FieldValueInput) (map
 					ids = append(ids, oid)
 				}
 			}
-			if f.Type == "single_select" && len(ids) > 1 {
+			if f.Type == FieldTypeSingleSelect && len(ids) > 1 {
 				return nil, BadRequest(fmt.Sprintf("字段“%s”为单选，只能选择一个选项", f.Name))
 			}
 			sort.Slice(ids, func(i, j int) bool { return posByID[ids[i]] < posByID[ids[j]] })
-			result[f.ID] = validatedValue{optionIDs: ids}
+			result[f.ID] = normalizedFieldValue{optionIDs: ids}
 			continue
 		}
 
@@ -106,27 +122,27 @@ func validateCustomFieldValues(fields []CustomField, raw []FieldValueInput) (map
 		if rv.TextValue == nil {
 			continue
 		}
-		val := trimText(*rv.TextValue)
+		val := strings.TrimSpace(*rv.TextValue)
 		if val == "" {
 			continue
 		}
 		switch f.Type {
-		case "number":
+		case FieldTypeNumber:
 			if !validNumber(val) {
 				return nil, BadRequest(fmt.Sprintf("字段“%s”必须是有效数字", f.Name))
 			}
-		case "date":
+		case FieldTypeDate:
 			if !validDate(val) {
 				return nil, BadRequest(fmt.Sprintf("字段“%s”必须是有效日期（yyyy-MM-dd）", f.Name))
 			}
 		}
 		v := val
-		result[f.ID] = validatedValue{text: &v}
+		result[f.ID] = normalizedFieldValue{text: &v}
 	}
 	return result, nil
 }
 
-func enforceRequiredFields(fields []CustomField, values map[int64]validatedValue) error {
+func enforceRequiredFields(fields []CustomField, values map[int64]normalizedFieldValue) error {
 	for _, f := range fields {
 		if !f.Required {
 			continue
@@ -160,7 +176,7 @@ func insertNotes(ctx context.Context, q dbtx, wordID int64, startPos int, notes 
 	return nil
 }
 
-func insertFieldValue(ctx context.Context, q dbtx, wordID, fieldID int64, val validatedValue) error {
+func insertFieldValue(ctx context.Context, q dbtx, wordID, fieldID int64, val normalizedFieldValue) error {
 	if val.text != nil {
 		if _, err := q.ExecContext(ctx, `
 			INSERT INTO word_field_values (word_id, field_id, text_value) VALUES (?, ?, ?)`,
@@ -178,13 +194,49 @@ func insertFieldValue(ctx context.Context, q dbtx, wordID, fieldID int64, val va
 	return nil
 }
 
-func insertFieldValues(ctx context.Context, q dbtx, wordID int64, values map[int64]validatedValue) error {
+func insertFieldValues(ctx context.Context, q dbtx, wordID int64, values map[int64]normalizedFieldValue) error {
 	for fieldID, val := range values {
 		if err := insertFieldValue(ctx, q, wordID, fieldID, val); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func loadSenses(ctx context.Context, q dbtx, wordID int64) ([]Sense, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT pos, definition FROM senses WHERE word_id = ? ORDER BY position, id`, wordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	senses := make([]Sense, 0)
+	for rows.Next() {
+		var pos, definition string
+		if err := rows.Scan(&pos, &definition); err != nil {
+			return nil, err
+		}
+		senses = append(senses, Sense{Pos: Pos(pos), Definition: definition})
+	}
+	return senses, rows.Err()
+}
+
+func loadNotes(ctx context.Context, q dbtx, wordID int64) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT content FROM notes WHERE word_id = ? ORDER BY position, id`, wordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	notes := make([]string, 0)
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		notes = append(notes, n)
+	}
+	return notes, rows.Err()
 }
 
 func hydrateWord(ctx context.Context, q dbtx, id int64) (Word, error) {
@@ -199,45 +251,14 @@ func hydrateWord(ctx context.Context, q dbtx, id int64) (Word, error) {
 		return Word{}, err
 	}
 
-	w.Senses = make([]Sense, 0)
-	senseRows, err := q.QueryContext(ctx, `
-		SELECT pos, definition FROM senses WHERE word_id = ? ORDER BY position, id`, id)
+	w.Senses, err = loadSenses(ctx, q, id)
 	if err != nil {
 		return Word{}, err
 	}
-	for senseRows.Next() {
-		var s Sense
-		if err := senseRows.Scan(&s.Pos, &s.Definition); err != nil {
-			senseRows.Close()
-			return Word{}, err
-		}
-		w.Senses = append(w.Senses, s)
-	}
-	if err := senseRows.Err(); err != nil {
-		senseRows.Close()
-		return Word{}, err
-	}
-	senseRows.Close()
-
-	w.Notes = make([]string, 0)
-	noteRows, err := q.QueryContext(ctx, `
-		SELECT content FROM notes WHERE word_id = ? ORDER BY position, id`, id)
+	w.Notes, err = loadNotes(ctx, q, id)
 	if err != nil {
 		return Word{}, err
 	}
-	for noteRows.Next() {
-		var n string
-		if err := noteRows.Scan(&n); err != nil {
-			noteRows.Close()
-			return Word{}, err
-		}
-		w.Notes = append(w.Notes, n)
-	}
-	if err := noteRows.Err(); err != nil {
-		noteRows.Close()
-		return Word{}, err
-	}
-	noteRows.Close()
 
 	w.CustomFieldValues = make([]FieldValue, 0)
 	valueRows, err := q.QueryContext(ctx, `
@@ -250,13 +271,13 @@ func hydrateWord(ctx context.Context, q dbtx, id int64) (Word, error) {
 	if err != nil {
 		return Word{}, err
 	}
+	defer valueRows.Close()
 	indexByField := make(map[int64]int)
 	for valueRows.Next() {
 		var fieldID int64
 		var textValue sql.NullString
 		var optionID sql.NullInt64
 		if err := valueRows.Scan(&fieldID, &textValue, &optionID); err != nil {
-			valueRows.Close()
 			return Word{}, err
 		}
 		if !textValue.Valid && !optionID.Valid {
@@ -277,10 +298,8 @@ func hydrateWord(ctx context.Context, q dbtx, id int64) (Word, error) {
 		}
 	}
 	if err := valueRows.Err(); err != nil {
-		valueRows.Close()
 		return Word{}, err
 	}
-	valueRows.Close()
 	return w, nil
 }
 
@@ -312,12 +331,12 @@ func (s *Store) ListWords(ctx context.Context, deckID int64, query, sortKey stri
 		return WordPage{}, BadRequest("排序方式无效")
 	}
 	if page < 1 {
-		return WordPage{}, BadRequest("页码必须大于等于 1")
+		return WordPage{}, BadRequest(InvalidPageMessage)
 	}
 
 	where := "w.deck_id = ?"
 	baseArgs := []any{deckID}
-	if term := trimText(query); term != "" {
+	if term := strings.TrimSpace(query); term != "" {
 		pattern := "%" + escapeLike(strings.ToLower(term)) + "%"
 		conds := []string{
 			`lower(w.spelling) LIKE ? ESCAPE '\'`,
@@ -387,7 +406,7 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 		return Word{}, false, NotFound("词库不存在")
 	}
 
-	spelling, spellingKey, senses, notes, err := validateWordInput(input)
+	normalized, err := normalizeWordInput(input)
 	if err != nil {
 		return Word{}, false, err
 	}
@@ -402,7 +421,7 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 
 	var existingID int64
 	err = tx.QueryRowContext(ctx, `
-		SELECT id FROM words WHERE deck_id = ? AND spelling_key = ?`, deckID, spellingKey).Scan(&existingID)
+		SELECT id FROM words WHERE deck_id = ? AND spelling_key = ?`, deckID, normalized.spellingKey).Scan(&existingID)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if err := enforceRequiredFields(fields, values); err != nil {
@@ -411,7 +430,7 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 		now := nowString()
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO words (deck_id, spelling, spelling_key, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?)`, deckID, spelling, spellingKey, now, now)
+			VALUES (?, ?, ?, ?, ?)`, deckID, normalized.spelling, normalized.spellingKey, now, now)
 		if err != nil {
 			return Word{}, false, err
 		}
@@ -419,10 +438,10 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 		if err != nil {
 			return Word{}, false, err
 		}
-		if err := insertSenses(ctx, tx, wordID, 0, senses); err != nil {
+		if err := insertSenses(ctx, tx, wordID, 0, normalized.senses); err != nil {
 			return Word{}, false, err
 		}
-		if err := insertNotes(ctx, tx, wordID, 0, notes); err != nil {
+		if err := insertNotes(ctx, tx, wordID, 0, normalized.notes); err != nil {
 			return Word{}, false, err
 		}
 		if err := insertFieldValues(ctx, tx, wordID, values); err != nil {
@@ -439,32 +458,22 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 
 	// Merge into the existing word: append new senses, notes and only fill
 	// empty custom field values. Existing content is never overwritten.
-	existingSenseKeys := make(map[string]bool)
-	rows, err := tx.QueryContext(ctx, `SELECT pos, definition FROM senses WHERE word_id = ?`, existingID)
+	existingSenses, err := loadSenses(ctx, tx, existingID)
 	if err != nil {
 		return Word{}, false, err
 	}
-	for rows.Next() {
-		var pos, def string
-		if err := rows.Scan(&pos, &def); err != nil {
-			rows.Close()
-			return Word{}, false, err
-		}
-		existingSenseKeys[pos+"\x00"+def] = true
+	existingSenseKeys := make(map[string]bool, len(existingSenses))
+	for _, s := range existingSenses {
+		existingSenseKeys[senseKey(s.Pos, s.Definition)] = true
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return Word{}, false, err
-	}
-	rows.Close()
 
 	var nextSensePos int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COALESCE(MAX(position) + 1, 0) FROM senses WHERE word_id = ?`, existingID).Scan(&nextSensePos); err != nil {
 		return Word{}, false, err
 	}
-	for _, sn := range senses {
-		key := sn.Pos + "\x00" + sn.Definition
+	for _, sn := range normalized.senses {
+		key := senseKey(sn.Pos, sn.Definition)
 		if existingSenseKeys[key] {
 			continue
 		}
@@ -482,7 +491,7 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 		SELECT COALESCE(MAX(position) + 1, 0) FROM notes WHERE word_id = ?`, existingID).Scan(&nextNotePos); err != nil {
 		return Word{}, false, err
 	}
-	for _, note := range notes {
+	for _, note := range normalized.notes {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO notes (word_id, content, position) VALUES (?, ?, ?)`,
 			existingID, note, nextNotePos); err != nil {
@@ -544,20 +553,19 @@ func (s *Store) UpdateWord(ctx context.Context, id int64, input WordInput) (Word
 		return Word{}, err
 	}
 
-	spelling, spellingKey, senses, notes, err := validateWordInput(input)
+	normalized, err := normalizeWordInput(input)
 	if err != nil {
 		return Word{}, err
 	}
 
-	var otherID int64
-	err = tx.QueryRowContext(ctx, `
-		SELECT id FROM words WHERE deck_id = ? AND spelling_key = ? AND id <> ?`,
-		deckID, spellingKey, id).Scan(&otherID)
-	if err == nil {
-		return Word{}, Conflict("该词库已存在相同拼写的单词")
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	conflict, err := existsQuery(ctx, tx, `
+		SELECT 1 FROM words WHERE deck_id = ? AND spelling_key = ? AND id <> ?`,
+		deckID, normalized.spellingKey, id)
+	if err != nil {
 		return Word{}, err
+	}
+	if conflict {
+		return Word{}, Conflict("该词库已存在相同拼写的单词")
 	}
 
 	fields, err := loadFields(ctx, tx, deckID)
@@ -574,7 +582,7 @@ func (s *Store) UpdateWord(ctx context.Context, id int64, input WordInput) (Word
 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE words SET spelling = ?, spelling_key = ?, updated_at = ? WHERE id = ?`,
-		spelling, spellingKey, nowString(), id); err != nil {
+		normalized.spelling, normalized.spellingKey, nowString(), id); err != nil {
 		return Word{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM senses WHERE word_id = ?`, id); err != nil {
@@ -583,10 +591,10 @@ func (s *Store) UpdateWord(ctx context.Context, id int64, input WordInput) (Word
 	if _, err := tx.ExecContext(ctx, `DELETE FROM notes WHERE word_id = ?`, id); err != nil {
 		return Word{}, err
 	}
-	if err := insertSenses(ctx, tx, id, 0, senses); err != nil {
+	if err := insertSenses(ctx, tx, id, 0, normalized.senses); err != nil {
 		return Word{}, err
 	}
-	if err := insertNotes(ctx, tx, id, 0, notes); err != nil {
+	if err := insertNotes(ctx, tx, id, 0, normalized.notes); err != nil {
 		return Word{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM word_field_values WHERE word_id = ?`, id); err != nil {
@@ -628,14 +636,6 @@ func (s *Store) WordExists(ctx context.Context, deckID int64, spelling string) (
 	if key == "" {
 		return false, nil
 	}
-	var one int
-	err = s.db.QueryRowContext(ctx, `
-		SELECT 1 FROM words WHERE deck_id = ? AND spelling_key = ? LIMIT 1`, deckID, key).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
+	return existsQuery(ctx, s.db, `
+		SELECT 1 FROM words WHERE deck_id = ? AND spelling_key = ? LIMIT 1`, deckID, key)
 }

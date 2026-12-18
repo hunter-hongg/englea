@@ -8,6 +8,20 @@ import (
 	"strings"
 )
 
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanFieldRow(scanner rowScanner) (CustomField, error) {
+	var f CustomField
+	var req int
+	if err := scanner.Scan(&f.ID, &f.DeckID, &f.Name, &f.Type, &req, &f.Position); err != nil {
+		return CustomField{}, err
+	}
+	f.Required = req != 0
+	return f, nil
+}
+
 func loadOptions(ctx context.Context, q dbtx, fieldID int64) ([]FieldOption, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT id, label FROM custom_field_options
@@ -36,13 +50,11 @@ func loadFields(ctx context.Context, q dbtx, deckID int64) ([]CustomField, error
 	}
 	fields := make([]CustomField, 0)
 	for rows.Next() {
-		var f CustomField
-		var req int
-		if err := rows.Scan(&f.ID, &f.DeckID, &f.Name, &f.Type, &req, &f.Position); err != nil {
+		f, err := scanFieldRow(rows)
+		if err != nil {
 			rows.Close()
 			return nil, err
 		}
-		f.Required = req != 0
 		fields = append(fields, f)
 	}
 	if err := rows.Err(); err != nil {
@@ -61,19 +73,15 @@ func loadFields(ctx context.Context, q dbtx, deckID int64) ([]CustomField, error
 }
 
 func getField(ctx context.Context, q dbtx, id int64) (CustomField, error) {
-	var f CustomField
-	var req int
-	err := q.QueryRowContext(ctx, `
+	f, err := scanFieldRow(q.QueryRowContext(ctx, `
 		SELECT id, deck_id, name, type, required, position
-		FROM custom_fields WHERE id = ?`, id).
-		Scan(&f.ID, &f.DeckID, &f.Name, &f.Type, &req, &f.Position)
+		FROM custom_fields WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return CustomField{}, NotFound("自定义字段不存在")
 	}
 	if err != nil {
 		return CustomField{}, err
 	}
-	f.Required = req != 0
 	opts, err := loadOptions(ctx, q, f.ID)
 	if err != nil {
 		return CustomField{}, err
@@ -93,29 +101,33 @@ func (s *Store) ListFields(ctx context.Context, deckID int64) ([]CustomField, er
 	return loadFields(ctx, s.db, deckID)
 }
 
-func validateSelectOptions(options []FieldOptionInput) ([]string, error) {
+// parseOptionLabels validates the ordered label list shared by field creation
+// and field update, returning trimmed labels and their lowercase lookup keys.
+func parseOptionLabels(options []FieldOptionInput) ([]string, []string, error) {
 	if len(options) == 0 {
-		return nil, BadRequest("单选或多选字段至少需要一个选项")
+		return nil, nil, BadRequest("单选或多选字段至少需要一个选项")
 	}
 	labels := make([]string, 0, len(options))
+	keys := make([]string, 0, len(options))
 	seen := make(map[string]bool, len(options))
 	for _, o := range options {
-		label := trimText(o.Label)
+		label := strings.TrimSpace(o.Label)
 		if label == "" {
-			return nil, BadRequest("选项名称不能为空")
+			return nil, nil, BadRequest("选项名称不能为空")
 		}
 		key := strings.ToLower(label)
 		if seen[key] {
-			return nil, BadRequest("选项名称不能重复")
+			return nil, nil, Conflict("选项名称不能重复")
 		}
 		seen[key] = true
 		labels = append(labels, label)
+		keys = append(keys, key)
 	}
-	return labels, nil
+	return labels, keys, nil
 }
 
 func validateFieldName(name string) (string, string, error) {
-	trimmed := trimText(name)
+	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		return "", "", BadRequest("字段名称不能为空")
 	}
@@ -126,8 +138,8 @@ func validateFieldName(name string) (string, string, error) {
 	return trimmed, key, nil
 }
 
-func validateFieldType(t string) error {
-	if !FieldTypes[t] {
+func validateFieldType(t FieldType) error {
+	if !validFieldTypes[t] {
 		return BadRequest("字段类型无效")
 	}
 	return nil
@@ -156,10 +168,9 @@ func (s *Store) CreateField(ctx context.Context, deckID int64, input CreateField
 		return CustomField{}, err
 	}
 
-	isSelect := SelectFieldTypes[input.Type]
 	var labels []string
-	if isSelect {
-		labels, err = validateSelectOptions(input.Options)
+	if input.Type.IsSelect() {
+		labels, _, err = parseOptionLabels(input.Options)
 		if err != nil {
 			return CustomField{}, err
 		}
@@ -167,13 +178,13 @@ func (s *Store) CreateField(ctx context.Context, deckID int64, input CreateField
 		return CustomField{}, BadRequest("该字段类型不支持选项")
 	}
 
-	var otherID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM custom_fields WHERE deck_id = ? AND name_key = ?`, deckID, nameKey).Scan(&otherID)
-	if err == nil {
-		return CustomField{}, Conflict("字段名称已存在")
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	taken, err := existsQuery(ctx, tx, `
+		SELECT 1 FROM custom_fields WHERE deck_id = ? AND name_key = ?`, deckID, nameKey)
+	if err != nil {
 		return CustomField{}, err
+	}
+	if taken {
+		return CustomField{}, Conflict("字段名称已存在")
 	}
 
 	var pos int
@@ -219,19 +230,15 @@ func (s *Store) UpdateField(ctx context.Context, id int64, input UpdateFieldInpu
 	}
 	defer tx.Rollback()
 
-	var f CustomField
-	var req int
-	err = tx.QueryRowContext(ctx, `
+	f, err := scanFieldRow(tx.QueryRowContext(ctx, `
 		SELECT id, deck_id, name, type, required, position
-		FROM custom_fields WHERE id = ?`, id).
-		Scan(&f.ID, &f.DeckID, &f.Name, &f.Type, &req, &f.Position)
+		FROM custom_fields WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return CustomField{}, NotFound("自定义字段不存在")
 	}
 	if err != nil {
 		return CustomField{}, err
 	}
-	f.Required = req != 0
 	existingOpts, err := loadOptions(ctx, tx, id)
 	if err != nil {
 		return CustomField{}, err
@@ -249,15 +256,14 @@ func (s *Store) UpdateField(ctx context.Context, id int64, input UpdateFieldInpu
 		if err != nil {
 			return CustomField{}, err
 		}
-		var otherID int64
-		err = tx.QueryRowContext(ctx, `
-			SELECT id FROM custom_fields WHERE deck_id = ? AND name_key = ? AND id <> ?`,
-			f.DeckID, nk, id).Scan(&otherID)
-		if err == nil {
-			return CustomField{}, Conflict("字段名称已存在")
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
+		taken, err := existsQuery(ctx, tx, `
+			SELECT 1 FROM custom_fields WHERE deck_id = ? AND name_key = ? AND id <> ?`,
+			f.DeckID, nk, id)
+		if err != nil {
 			return CustomField{}, err
+		}
+		if taken {
+			return CustomField{}, Conflict("字段名称已存在")
 		}
 		newName, newNameKey = n, nk
 	}
@@ -267,9 +273,8 @@ func (s *Store) UpdateField(ctx context.Context, id int64, input UpdateFieldInpu
 		newRequired = *input.Required
 	}
 
-	isSelect := SelectFieldTypes[f.Type]
 	if input.Options != nil {
-		if !isSelect {
+		if !f.Type.IsSelect() {
 			if len(*input.Options) > 0 {
 				return CustomField{}, BadRequest("该字段类型不支持选项")
 			}
@@ -290,8 +295,9 @@ func (s *Store) UpdateField(ctx context.Context, id int64, input UpdateFieldInpu
 }
 
 func updateFieldOptions(ctx context.Context, tx dbtx, f CustomField, opts []FieldOptionInput) error {
-	if len(opts) == 0 {
-		return BadRequest("单选或多选字段至少需要一个选项")
+	labels, labelKeys, err := parseOptionLabels(opts)
+	if err != nil {
+		return err
 	}
 
 	existing := make(map[int64]bool, len(f.Options))
@@ -305,18 +311,8 @@ func updateFieldOptions(ctx context.Context, tx dbtx, f CustomField, opts []Fiel
 		LabelKey string
 	}
 	parsed := make([]parsedOption, 0, len(opts))
-	seenLabels := make(map[string]bool, len(opts))
 	keptIDs := make(map[int64]bool, len(opts))
-	for _, o := range opts {
-		label := trimText(o.Label)
-		if label == "" {
-			return BadRequest("选项名称不能为空")
-		}
-		labelKey := strings.ToLower(label)
-		if seenLabels[labelKey] {
-			return BadRequest("选项名称不能重复")
-		}
-		seenLabels[labelKey] = true
+	for i, o := range opts {
 		if o.ID != nil {
 			if !existing[*o.ID] {
 				return BadRequest("选项不存在或不属于该字段")
@@ -326,7 +322,7 @@ func updateFieldOptions(ctx context.Context, tx dbtx, f CustomField, opts []Fiel
 			}
 			keptIDs[*o.ID] = true
 		}
-		parsed = append(parsed, parsedOption{ID: o.ID, Label: label, LabelKey: labelKey})
+		parsed = append(parsed, parsedOption{ID: o.ID, Label: labels[i], LabelKey: labelKeys[i]})
 	}
 
 	for id := range existing {

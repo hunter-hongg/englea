@@ -116,6 +116,7 @@ func itoa(n int64) string {
 	return string(b)
 }
 
-func strPtr(s string) *string { return &s }
-func i64Ptr(v int64) *int64   { return &v }
-func boolPtr(b bool) *bool    { return &b }
+func strPtr(s string) *string                         { return &s }
+func i64Ptr(v int64) *int64                           { return &v }
+func boolPtr(b bool) *bool                            { return &b }
+func fieldTypePtr(v store.FieldType) *store.FieldType { return &v }

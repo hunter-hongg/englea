@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,8 +18,9 @@ import (
 )
 
 const (
-	timeLayout = "2006-01-02T15:04:05.000000Z"
-	pageSize   = 50
+	timeLayout         = "2006-01-02T15:04:05.000000Z"
+	pageSize           = 50
+	InvalidPageMessage = "页码必须大于等于 1"
 )
 
 // AppError carries an HTTP status and a user-facing Chinese message.
@@ -45,25 +47,61 @@ type FieldOption struct {
 	Label string `json:"label"`
 }
 
+type FieldType string
+
+const (
+	FieldTypeText         FieldType = "text"
+	FieldTypeTextarea     FieldType = "textarea"
+	FieldTypeNumber       FieldType = "number"
+	FieldTypeDate         FieldType = "date"
+	FieldTypeSingleSelect FieldType = "single_select"
+	FieldTypeMultiSelect  FieldType = "multi_select"
+)
+
+func (t FieldType) IsSelect() bool {
+	return t == FieldTypeSingleSelect || t == FieldTypeMultiSelect
+}
+
+func (t FieldType) IsMultiSelect() bool {
+	return t == FieldTypeMultiSelect
+}
+
+type Pos string
+
+const (
+	PosNoun   Pos = "n."
+	PosVerb   Pos = "v."
+	PosAdj    Pos = "adj."
+	PosAdv    Pos = "adv."
+	PosPron   Pos = "pron."
+	PosPrep   Pos = "prep."
+	PosConj   Pos = "conj."
+	PosNum    Pos = "num."
+	PosArt    Pos = "art."
+	PosInterj Pos = "interj."
+	PosAux    Pos = "aux."
+	PosPhr    Pos = "phr."
+)
+
 type CustomField struct {
 	ID       int64         `json:"id"`
 	DeckID   int64         `json:"deckId"`
 	Name     string        `json:"name"`
-	Type     string        `json:"type"`
+	Type     FieldType     `json:"type"`
 	Required bool          `json:"required"`
 	Position int           `json:"position"`
 	Options  []FieldOption `json:"options"`
 }
 
 type Sense struct {
-	Pos        string `json:"pos"`
+	Pos        Pos    `json:"pos"`
 	Definition string `json:"definition"`
 }
 
 type FieldValue struct {
-	FieldID    int64   `json:"fieldId"`
-	TextValue  *string `json:"textValue,omitempty"`
-	OptionIDs  []int64 `json:"optionIds,omitempty"`
+	FieldID   int64   `json:"fieldId"`
+	TextValue *string `json:"textValue,omitempty"`
+	OptionIDs []int64 `json:"optionIds,omitempty"`
 }
 
 type Word struct {
@@ -109,54 +147,49 @@ type FieldOptionInput struct {
 
 type CreateFieldInput struct {
 	Name     string             `json:"name"`
-	Type     string             `json:"type"`
+	Type     FieldType          `json:"type"`
 	Required bool               `json:"required"`
 	Options  []FieldOptionInput `json:"options"`
 }
 
 type UpdateFieldInput struct {
 	Name     *string             `json:"name"`
-	Type     *string             `json:"type"`
+	Type     *FieldType          `json:"type"`
 	Required *bool               `json:"required"`
 	Options  *[]FieldOptionInput `json:"options"`
 }
 
 // PosValues is the fixed part-of-speech enum.
-var PosValues = map[string]string{
-	"n.":     "名词",
-	"v.":     "动词",
-	"adj.":   "形容词",
-	"adv.":   "副词",
-	"pron.":  "代词",
-	"prep.":  "介词",
-	"conj.":  "连词",
-	"num.":   "数词",
-	"art.":   "冠词",
-	"interj.": "感叹词",
-	"aux.":   "助动词",
-	"phr.":   "短语",
+var PosValues = map[Pos]string{
+	PosNoun:   "名词",
+	PosVerb:   "动词",
+	PosAdj:    "形容词",
+	PosAdv:    "副词",
+	PosPron:   "代词",
+	PosPrep:   "介词",
+	PosConj:   "连词",
+	PosNum:    "数词",
+	PosArt:    "冠词",
+	PosInterj: "感叹词",
+	PosAux:    "助动词",
+	PosPhr:    "短语",
 }
 
-var (
-	FieldTypes = map[string]bool{
-		"text":          true,
-		"textarea":      true,
-		"number":        true,
-		"date":          true,
-		"single_select": true,
-		"multi_select":  true,
-	}
-	SelectFieldTypes = map[string]bool{
-		"single_select": true,
-		"multi_select":  true,
-	}
-	reservedFieldNames = map[string]bool{
-		"拼写": true,
-		"释义": true,
-		"词性": true,
-		"备注": true,
-	}
-)
+var validFieldTypes = map[FieldType]bool{
+	FieldTypeText:         true,
+	FieldTypeTextarea:     true,
+	FieldTypeNumber:       true,
+	FieldTypeDate:         true,
+	FieldTypeSingleSelect: true,
+	FieldTypeMultiSelect:  true,
+}
+
+var reservedFieldNames = map[string]bool{
+	"拼写": true,
+	"释义": true,
+	"词性": true,
+	"备注": true,
+}
 
 type dbtx interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -327,13 +360,9 @@ func normalizeKey(s string) string {
 	return strings.ToLower(strings.TrimSpace(s))
 }
 
-func trimText(s string) string {
-	return strings.TrimSpace(s)
-}
-
-func deckExists(ctx context.Context, q dbtx, id int64) (bool, error) {
+func existsQuery(ctx context.Context, q dbtx, query string, args ...any) (bool, error) {
 	var one int
-	err := q.QueryRowContext(ctx, `SELECT 1 FROM decks WHERE id = ?`, id).Scan(&one)
+	err := q.QueryRowContext(ctx, query, args...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -343,7 +372,16 @@ func deckExists(ctx context.Context, q dbtx, id int64) (bool, error) {
 	return true, nil
 }
 
+func deckExists(ctx context.Context, q dbtx, id int64) (bool, error) {
+	return existsQuery(ctx, q, `SELECT 1 FROM decks WHERE id = ?`, id)
+}
+
+var numberPattern = regexp.MustCompile(`^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$`)
+
 func validNumber(s string) bool {
+	if !numberPattern.MatchString(s) {
+		return false
+	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil {
 		return false

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { useConfirmAction } from '../hooks/useConfirmAction';
 import { useAppStore } from '../store';
 import type { SortKey, Word } from '../types';
 import { SORT_OPTIONS } from '../constants';
-import { errorMessage, getPageItems } from '../utils';
+import { getPageItems } from '../utils';
 import { btnGhost, btnPrimary, btnSecondary, inputClass } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ErrorBanner } from './ErrorBanner';
 import { FieldDrawer } from './FieldDrawer';
 import { WordCard } from './WordCard';
 import { WordDrawer } from './WordDrawer';
@@ -24,9 +26,9 @@ export function DeckDetail() {
   const wordsError = useAppStore((s) => s.wordsError);
 
   const backHome = useAppStore((s) => s.backHome);
-  const setQuery = useAppStore((s) => s.setQuery);
-  const setSort = useAppStore((s) => s.setSort);
-  const setPage = useAppStore((s) => s.setPage);
+  const searchWords = useAppStore((s) => s.searchWords);
+  const changeSort = useAppStore((s) => s.changeSort);
+  const goToPage = useAppStore((s) => s.goToPage);
   const loadFields = useAppStore((s) => s.loadFields);
   const loadWords = useAppStore((s) => s.loadWords);
   const deleteWord = useAppStore((s) => s.deleteWord);
@@ -36,22 +38,20 @@ export function DeckDetail() {
   const [searchText, setSearchText] = useState(query);
   const [wordDrawer, setWordDrawer] = useState<{ word: Word | null } | null>(null);
   const [fieldDrawerOpen, setFieldDrawerOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<Word | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const wordDelete = useConfirmAction<Word>();
 
   useEffect(() => {
     const timer = setTimeout(() => {
       if (searchText !== query) {
-        void setQuery(searchText);
+        void searchWords(searchText);
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchText, query, setQuery]);
+  }, [searchText, query, searchWords]);
 
   const clearSearch = () => {
     setSearchText('');
-    void setQuery('');
+    void searchWords('');
   };
 
   const openCreateWord = () => {
@@ -67,20 +67,6 @@ export function DeckDetail() {
   const openFieldDrawer = () => {
     setWordDrawer(null);
     setFieldDrawerOpen(true);
-  };
-
-  const handleDeleteWord = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await deleteWord(deleteTarget.id);
-      setDeleteTarget(null);
-    } catch (err) {
-      setDeleteError(errorMessage(err, '删除单词失败'));
-    } finally {
-      setDeleting(false);
-    }
   };
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -116,12 +102,10 @@ export function DeckDetail() {
       </header>
 
       {fieldsError && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <span>字段加载失败：{fieldsError}</span>
-          <button type="button" className={btnSecondary} onClick={() => void loadFields()}>
-            重试
-          </button>
-        </div>
+        <ErrorBanner
+          message={`字段加载失败：${fieldsError}`}
+          onRetry={() => void loadFields()}
+        />
       )}
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -148,7 +132,7 @@ export function DeckDetail() {
           aria-label="排序方式"
           className={`${inputClass} sm:w-40`}
           value={sort}
-          onChange={(e) => void setSort(e.target.value as SortKey)}
+          onChange={(e) => void changeSort(e.target.value as SortKey)}
         >
           {SORT_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
@@ -159,12 +143,10 @@ export function DeckDetail() {
       </div>
 
       {wordsError && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <span>单词加载失败：{wordsError}</span>
-          <button type="button" className={btnSecondary} onClick={() => void loadWords()}>
-            重试
-          </button>
-        </div>
+        <ErrorBanner
+          message={`单词加载失败：${wordsError}`}
+          onRetry={() => void loadWords()}
+        />
       )}
 
       {wordsLoading && words.length === 0 ? (
@@ -201,10 +183,7 @@ export function DeckDetail() {
                 word={word}
                 fields={fields}
                 onEdit={openEditWord}
-                onDelete={(target) => {
-                  setDeleteTarget(target);
-                  setDeleteError(null);
-                }}
+                onDelete={wordDelete.request}
               />
             ))}
           </section>
@@ -219,7 +198,7 @@ export function DeckDetail() {
                   type="button"
                   className={`${btnSecondary} px-3 py-1.5`}
                   disabled={page <= 1 || wordsLoading}
-                  onClick={() => void setPage(page - 1)}
+                  onClick={() => void goToPage(page - 1)}
                 >
                   上一页
                 </button>
@@ -240,7 +219,7 @@ export function DeckDetail() {
                       }
                       disabled={wordsLoading}
                       onClick={() => {
-                        if (item !== page) void setPage(item);
+                        if (item !== page) void goToPage(item);
                       }}
                     >
                       {item}
@@ -251,7 +230,7 @@ export function DeckDetail() {
                   type="button"
                   className={`${btnSecondary} px-3 py-1.5`}
                   disabled={page >= totalPages || wordsLoading}
-                  onClick={() => void setPage(page + 1)}
+                  onClick={() => void goToPage(page + 1)}
                 >
                   下一页
                 </button>
@@ -274,17 +253,19 @@ export function DeckDetail() {
         <FieldDrawer fields={fields} onClose={() => setFieldDrawerOpen(false)} />
       )}
 
-      {deleteTarget && (
+      {wordDelete.target && (
         <ConfirmDialog
           title="删除单词"
-          message={`确定要删除单词“${deleteTarget.spelling}”吗？\n删除后不可恢复。`}
+          message={`确定要删除单词“${wordDelete.target.spelling}”吗？\n删除后不可恢复。`}
           confirmText="删除单词"
-          loading={deleting}
-          error={deleteError}
-          onConfirm={() => void handleDeleteWord()}
-          onCancel={() => {
-            if (!deleting) setDeleteTarget(null);
-          }}
+          loading={wordDelete.loading}
+          error={wordDelete.error}
+          onConfirm={() =>
+            void wordDelete.confirm(async (word) => {
+              await deleteWord(word.id);
+            }, '删除单词失败')
+          }
+          onCancel={wordDelete.cancel}
         />
       )}
     </div>

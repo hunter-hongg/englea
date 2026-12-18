@@ -20,6 +20,11 @@ export interface Toast {
   kind: 'success' | 'error' | 'info';
 }
 
+export interface DuplicateHint {
+  spellingKey: string;
+  exists: boolean;
+}
+
 interface AppState {
   decks: Deck[];
   decksLoading: boolean;
@@ -38,8 +43,7 @@ interface AppState {
   wordsLoading: boolean;
   wordsError: string | null;
 
-  duplicateExists: boolean;
-  duplicateSpellingKey: string | null;
+  duplicateHint: DuplicateHint | null;
 
   toast: Toast | null;
 
@@ -61,15 +65,15 @@ interface AppState {
   deleteField: (id: number) => Promise<void>;
 
   loadWords: () => Promise<void>;
-  setQuery: (query: string) => Promise<void>;
-  setSort: (sort: SortKey) => Promise<void>;
-  setPage: (page: number) => Promise<void>;
+  searchWords: (query: string) => Promise<void>;
+  changeSort: (sort: SortKey) => Promise<void>;
+  goToPage: (page: number) => Promise<void>;
 
   createWord: (input: WordInput) => Promise<CreateWordResult>;
   updateWord: (id: number, input: WordInput) => Promise<Word>;
   deleteWord: (id: number) => Promise<void>;
 
-  checkDuplicate: (spelling: string) => Promise<boolean>;
+  checkDuplicate: (spelling: string) => Promise<boolean | null>;
   resetDuplicateHint: () => void;
 }
 
@@ -87,8 +91,7 @@ const emptyDeckData = {
   sort: 'recent' as SortKey,
   wordsError: null as string | null,
   wordsLoading: false,
-  duplicateExists: false,
-  duplicateSpellingKey: null as string | null,
+  duplicateHint: null as DuplicateHint | null,
 };
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -221,17 +224,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  setQuery: async (query) => {
+  searchWords: async (query) => {
     set({ query, page: 1 });
     await get().loadWords();
   },
 
-  setSort: async (sort) => {
+  changeSort: async (sort) => {
     set({ sort, page: 1 });
     await get().loadWords();
   },
 
-  setPage: async (page) => {
+  goToPage: async (page) => {
     if (page < 1) return;
     set({ page });
     await get().loadWords();
@@ -258,12 +261,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     await get().loadWords();
     const state = get();
     if (state.page > 1 && state.words.length === 0 && state.total > 0) {
-      const lastPage = Math.max(1, Math.ceil(state.total / state.pageSize));
-      set({ page: lastPage });
-      await get().loadWords();
+      await get().goToPage(Math.max(1, Math.ceil(state.total / state.pageSize)));
     } else if (state.page !== 1 && state.total === 0) {
-      set({ page: 1 });
-      await get().loadWords();
+      await get().goToPage(1);
     }
     await get().loadDecks();
     get().notify('单词已删除');
@@ -273,27 +273,27 @@ export const useAppStore = create<AppState>((set, get) => ({
     const deckId = get().currentDeckId;
     const key = normalizeKey(spelling);
     if (!deckId || key === '') {
-      set({ duplicateExists: false, duplicateSpellingKey: null });
+      set({ duplicateHint: null });
       return false;
     }
     const seq = ++duplicateSeq;
     try {
       const result = await api.wordExists(deckId, spelling.trim());
       if (seq === duplicateSeq && get().currentDeckId === deckId) {
-        set({ duplicateExists: result.exists, duplicateSpellingKey: key });
+        set({ duplicateHint: { spellingKey: key, exists: result.exists } });
         return result.exists;
       }
-      return false;
+      return null;
     } catch {
       if (seq === duplicateSeq) {
-        set({ duplicateExists: false, duplicateSpellingKey: null });
+        set({ duplicateHint: null });
       }
-      return false;
+      return null;
     }
   },
 
   resetDuplicateHint: () => {
     duplicateSeq += 1;
-    set({ duplicateExists: false, duplicateSpellingKey: null });
+    set({ duplicateHint: null });
   },
 }));

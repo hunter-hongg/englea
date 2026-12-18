@@ -28,8 +28,7 @@ function resetStore() {
     sort: 'recent',
     wordsLoading: false,
     wordsError: null,
-    duplicateExists: false,
-    duplicateSpellingKey: null,
+    duplicateHint: null,
     toast: null,
   });
 }
@@ -90,7 +89,7 @@ describe('word list query actions', () => {
       }),
     );
 
-    await useAppStore.getState().setSort('spelling_asc');
+    await useAppStore.getState().changeSort('spelling_asc');
     expect(useAppStore.getState().sort).toBe('spelling_asc');
     expect(useAppStore.getState().page).toBe(1);
     let params = new URLSearchParams(calls[calls.length - 1]);
@@ -98,7 +97,7 @@ describe('word list query actions', () => {
     expect(params.get('page')).toBe('1');
 
     useAppStore.setState({ page: 4 });
-    await useAppStore.getState().setQuery('  run ');
+    await useAppStore.getState().searchWords('  run ');
     expect(useAppStore.getState().query).toBe('  run ');
     expect(useAppStore.getState().page).toBe(1);
     params = new URLSearchParams(calls[calls.length - 1]);
@@ -120,8 +119,8 @@ describe('word list query actions', () => {
       ),
     );
 
-    const first = useAppStore.getState().setQuery('run');
-    const second = useAppStore.getState().setQuery('walk');
+    const first = useAppStore.getState().searchWords('run');
+    const second = useAppStore.getState().searchWords('walk');
 
     resolvers[1](jsonResponse(makePage([makeWord({ id: 2, spelling: 'walk' })], 1, 1)));
     await second;
@@ -264,17 +263,14 @@ describe('duplicate spelling check', () => {
 
     const found = await useAppStore.getState().checkDuplicate('  RUN  ');
     expect(found).toBe(true);
-    expect(useAppStore.getState().duplicateExists).toBe(true);
-    expect(useAppStore.getState().duplicateSpellingKey).toBe('run');
+    expect(useAppStore.getState().duplicateHint).toEqual({ spellingKey: 'run', exists: true });
 
     const cleared = await useAppStore.getState().checkDuplicate('   ');
     expect(cleared).toBe(false);
-    expect(useAppStore.getState().duplicateExists).toBe(false);
-    expect(useAppStore.getState().duplicateSpellingKey).toBeNull();
+    expect(useAppStore.getState().duplicateHint).toBeNull();
 
     await useAppStore.getState().checkDuplicate('walk');
-    expect(useAppStore.getState().duplicateExists).toBe(false);
-    expect(useAppStore.getState().duplicateSpellingKey).toBe('walk');
+    expect(useAppStore.getState().duplicateHint).toEqual({ spellingKey: 'walk', exists: false });
   });
 
   it('ignores stale check responses', async () => {
@@ -298,12 +294,14 @@ describe('duplicate spelling check', () => {
     resolvers[0](jsonResponse({ exists: true }));
     await first;
 
-    expect(useAppStore.getState().duplicateExists).toBe(false);
-    expect(useAppStore.getState().duplicateSpellingKey).toBe('walk');
+    expect(useAppStore.getState().duplicateHint).toEqual({ spellingKey: 'walk', exists: false });
   });
 
-  it('treats lookup failures as no duplicate and resets the hint', async () => {
-    useAppStore.setState({ currentDeckId: 1, duplicateExists: true, duplicateSpellingKey: 'run' });
+  it('reports lookup failures as unknown and resets the hint', async () => {
+    useAppStore.setState({
+      currentDeckId: 1,
+      duplicateHint: { spellingKey: 'run', exists: true },
+    });
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -311,8 +309,7 @@ describe('duplicate spelling check', () => {
       }),
     );
     const result = await useAppStore.getState().checkDuplicate('run');
-    expect(result).toBe(false);
-    expect(useAppStore.getState().duplicateExists).toBe(false);
-    expect(useAppStore.getState().duplicateSpellingKey).toBeNull();
+    expect(result).toBeNull();
+    expect(useAppStore.getState().duplicateHint).toBeNull();
   });
 });

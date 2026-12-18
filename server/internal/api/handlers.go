@@ -183,8 +183,8 @@ func (h *handlers) listWords(c *gin.Context) {
 	page := 1
 	if raw := c.Query("page"); raw != "" {
 		v, err := strconv.Atoi(raw)
-		if err != nil || v < 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "页码必须大于等于 1"})
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": store.InvalidPageMessage})
 			return
 		}
 		page = v

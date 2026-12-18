@@ -65,8 +65,8 @@ func TestDuplicateSpellingMergesOnAdd(t *testing.T) {
 	w := ts.do(http.MethodPost, path, store.WordInput{
 		Spelling: "  RUN ",
 		Senses: []store.SenseInput{
-			{Pos: "v.", Definition: "跑"},      // duplicate of existing -> skipped
-			{Pos: "v.", Definition: "经营"},    // new -> appended
+			{Pos: "v.", Definition: "跑"},  // duplicate of existing -> skipped
+			{Pos: "v.", Definition: "经营"}, // new -> appended
 		},
 		Notes: []string{"note2", "  "},
 		CustomFieldValues: []store.FieldValueInput{

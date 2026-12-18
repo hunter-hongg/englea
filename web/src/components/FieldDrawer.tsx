@@ -1,15 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { useConfirmAction } from '../hooks/useConfirmAction';
 import { useAppStore } from '../store';
-import type {
-  CustomField,
-  FieldType,
-  UpdateFieldPayload,
-} from '../types';
-import {
-  FIELD_TYPE_LABELS,
-  FIELD_TYPE_OPTIONS,
-  isSelectType,
-} from '../constants';
+import type { CustomField, FieldType, UpdateFieldPayload } from '../types';
+import { FIELD_TYPE_LABELS, FIELD_TYPE_OPTIONS, isSelectType } from '../constants';
 import { btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from '../ui';
 import { errorMessage } from '../utils';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -52,9 +45,7 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
   const [options, setOptions] = useState<OptionDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const confirmAction = useConfirmAction<ConfirmState>();
 
   const openCreate = () => {
     setFormMode({ kind: 'create' });
@@ -103,25 +94,13 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
     });
   };
 
-  const performUpdate = async (
-    field: CustomField,
-    payload: UpdateFieldPayload,
-    fromConfirm: boolean,
-  ) => {
+  const runFormAction = async (action: () => Promise<void>, fallback: string) => {
     setSubmitting(true);
-    if (!fromConfirm) setFormError(null);
+    setFormError(null);
     try {
-      await updateField(field.id, payload);
-      setConfirm(null);
-      setConfirmError(null);
-      setFormMode(null);
+      await action();
     } catch (err) {
-      const msg = errorMessage(err, '保存失败');
-      if (fromConfirm) {
-        setConfirmError(msg);
-      } else {
-        setFormError(msg);
-      }
+      setFormError(errorMessage(err, fallback));
     } finally {
       setSubmitting(false);
     }
@@ -133,8 +112,7 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
     setFormError(null);
 
     if (formMode.kind === 'create') {
-      setSubmitting(true);
-      try {
+      await runFormAction(async () => {
         await createField({
           name,
           type,
@@ -142,20 +120,14 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
           options: isSelectType(type) ? options.map((o) => ({ label: o.label })) : [],
         });
         setFormMode(null);
-      } catch (err) {
-        setFormError(errorMessage(err, '创建字段失败'));
-      } finally {
-        setSubmitting(false);
-      }
+      }, '创建字段失败');
       return;
     }
 
     const field = formMode.field;
-    if (isSelectType(field.type)) {
-      if (options.length === 0) {
-        setFormError('单选或多选字段至少需要一个选项');
-        return;
-      }
+    if (isSelectType(field.type) && options.length === 0) {
+      setFormError('单选或多选字段至少需要一个选项');
+      return;
     }
     const payload: UpdateFieldPayload = { name, required };
     if (isSelectType(field.type)) {
@@ -167,25 +139,25 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
       );
       const removed = field.options.filter((o) => !keptIds.has(o.id));
       if (removed.length > 0) {
-        setConfirm({
+        confirmAction.request({
           kind: 'removeOptions',
           field,
           removedLabels: removed.map((o) => o.label),
           payload,
         });
-        setConfirmError(null);
         return;
       }
     }
-    await performUpdate(field, payload, false);
+    await runFormAction(async () => {
+      await updateField(field.id, payload);
+      setFormMode(null);
+    }, '保存失败');
   };
 
   const handleConfirm = async () => {
-    if (!confirm) return;
-    setConfirmError(null);
-    if (confirm.kind === 'deleteField') {
-      setSubmitting(true);
-      try {
+    const fallback = confirmAction.target?.kind === 'deleteField' ? '删除字段失败' : '保存失败';
+    await confirmAction.confirm(async (confirm) => {
+      if (confirm.kind === 'deleteField') {
         await deleteField(confirm.field.id);
         if (
           formMode &&
@@ -194,21 +166,11 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
         ) {
           setFormMode(null);
         }
-        setConfirm(null);
-      } catch (err) {
-        setConfirmError(errorMessage(err, '删除字段失败'));
-      } finally {
-        setSubmitting(false);
+      } else {
+        await updateField(confirm.field.id, confirm.payload);
+        setFormMode(null);
       }
-      return;
-    }
-    await performUpdate(confirm.field, confirm.payload, true);
-  };
-
-  const cancelConfirm = () => {
-    if (submitting) return;
-    setConfirm(null);
-    setConfirmError(null);
+    }, fallback);
   };
 
   const moveField = async (index: number, delta: -1 | 1) => {
@@ -418,10 +380,7 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
                       <button
                         type="button"
                         className={`${btnGhost} text-red-600 hover:bg-red-50 hover:text-red-700`}
-                        onClick={() => {
-                          setConfirm({ kind: 'deleteField', field });
-                          setConfirmError(null);
-                        }}
+                        onClick={() => confirmAction.request({ kind: 'deleteField', field })}
                       >
                         删除
                       </button>
@@ -434,19 +393,19 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
         </div>
       )}
 
-      {confirm && (
+      {confirmAction.target && (
         <ConfirmDialog
-          title={confirm.kind === 'deleteField' ? '删除字段' : '删除选项'}
+          title={confirmAction.target.kind === 'deleteField' ? '删除字段' : '删除选项'}
           message={
-            confirm.kind === 'deleteField'
-              ? `确定要删除字段“${confirm.field.name}”吗？\n该字段在所有单词上的值都会被清除，此操作不可恢复。`
-              : `以下选项将被删除，已选这些选项的单词值也会被清除：\n${confirm.removedLabels.join('、')}\n确定继续保存吗？`
+            confirmAction.target.kind === 'deleteField'
+              ? `确定要删除字段“${confirmAction.target.field.name}”吗？\n该字段在所有单词上的值都会被清除，此操作不可恢复。`
+              : `以下选项将被删除，已选这些选项的单词值也会被清除：\n${confirmAction.target.removedLabels.join('、')}\n确定继续保存吗？`
           }
-          confirmText={confirm.kind === 'deleteField' ? '删除字段' : '确认保存'}
-          loading={submitting}
-          error={confirmError}
+          confirmText={confirmAction.target.kind === 'deleteField' ? '删除字段' : '确认保存'}
+          loading={confirmAction.loading}
+          error={confirmAction.error}
           onConfirm={() => void handleConfirm()}
-          onCancel={cancelConfirm}
+          onCancel={confirmAction.cancel}
         />
       )}
     </Drawer>

@@ -62,18 +62,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-function jsonBody(body: unknown): string {
-  return JSON.stringify(body);
-}
-
 export const api = {
   listDecks: (): Promise<Deck[]> => request<Deck[]>('/api/decks'),
 
   createDeck: (name: string): Promise<Deck> =>
-    request<Deck>('/api/decks', { method: 'POST', body: jsonBody({ name }) }),
+    request<Deck>('/api/decks', { method: 'POST', body: JSON.stringify({ name }) }),
 
   renameDeck: (id: number, name: string): Promise<Deck> =>
-    request<Deck>(`/api/decks/${id}`, { method: 'PATCH', body: jsonBody({ name }) }),
+    request<Deck>(`/api/decks/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
 
   deleteDeck: (id: number): Promise<void> =>
     request<void>(`/api/decks/${id}`, { method: 'DELETE' }),
@@ -84,19 +80,19 @@ export const api = {
   createField: (deckId: number, input: CreateFieldPayload): Promise<CustomField> =>
     request<CustomField>(`/api/decks/${deckId}/custom-fields`, {
       method: 'POST',
-      body: jsonBody(input),
+      body: JSON.stringify(input),
     }),
 
   updateField: (id: number, payload: UpdateFieldPayload): Promise<CustomField> =>
     request<CustomField>(`/api/custom-fields/${id}`, {
       method: 'PATCH',
-      body: jsonBody(payload),
+      body: JSON.stringify(payload),
     }),
 
   reorderFields: (deckId: number, fieldIds: number[]): Promise<CustomField[]> =>
     request<CustomField[]>(`/api/decks/${deckId}/custom-fields/order`, {
       method: 'PUT',
-      body: jsonBody({ fieldIds }),
+      body: JSON.stringify({ fieldIds }),
     }),
 
   deleteField: (id: number): Promise<void> =>
@@ -122,11 +118,11 @@ export const api = {
   createWord: (deckId: number, input: WordInput): Promise<CreateWordResult> =>
     request<CreateWordResult>(`/api/decks/${deckId}/words`, {
       method: 'POST',
-      body: jsonBody(input),
+      body: JSON.stringify(input),
     }),
 
   updateWord: (id: number, input: WordInput): Promise<Word> =>
-    request<Word>(`/api/words/${id}`, { method: 'PATCH', body: jsonBody(input) }),
+    request<Word>(`/api/words/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
 
   deleteWord: (id: number): Promise<void> =>
     request<void>(`/api/words/${id}`, { method: 'DELETE' }),

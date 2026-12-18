@@ -160,7 +160,7 @@ func TestEditWordAndConflictRules(t *testing.T) {
 	// Changing spelling to another word's spelling is rejected and leaves data untouched.
 	expectError(t, ts.do(http.MethodPatch, "/api/words/"+itoa(first.ID), store.WordInput{
 		Spelling: " WALK ",
-		Senses: []store.SenseInput{{Pos: "v.", Definition: "冲刺"}},
+		Senses:   []store.SenseInput{{Pos: "v.", Definition: "冲刺"}},
 	}), http.StatusConflict, "已存在相同拼写")
 
 	w = ts.do(http.MethodGet, "/api/words/"+itoa(first.ID), nil)
@@ -182,7 +182,7 @@ func TestEditWordAndConflictRules(t *testing.T) {
 	// Changing the case of its own spelling is allowed.
 	w = ts.do(http.MethodPatch, "/api/words/"+itoa(first.ID), store.WordInput{
 		Spelling: "Sprint",
-		Senses: []store.SenseInput{{Pos: "v.", Definition: "冲刺"}},
+		Senses:   []store.SenseInput{{Pos: "v.", Definition: "冲刺"}},
 	})
 	expectStatus(t, w, http.StatusOK)
 	if decodeJSON[store.Word](t, w).Spelling != "Sprint" {
