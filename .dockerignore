@@ -1,0 +1,12 @@
+.git
+.gitignore
+.scratch
+bin
+data
+*.db
+*.db-wal
+*.db-shm
+web/node_modules
+web/dist
+server/internal/webui/dist/*
+!server/internal/webui/dist/.gitkeep
