@@ -7,9 +7,9 @@ services:
     container_name: englea
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:20808:20808"
     environment:
-      ENGLEA_ADDR: "0.0.0.0:8080"
+      ENGLEA_ADDR: "0.0.0.0:20808"
       ENGLEA_DB: "/data/englea.db"
     volumes:
       - englea-data:/data

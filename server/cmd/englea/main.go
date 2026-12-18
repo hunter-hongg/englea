@@ -20,7 +20,7 @@ func envOr(key, fallback string) string {
 }
 
 func main() {
-	addr := flag.String("addr", envOr("ENGLEA_ADDR", "127.0.0.1:8080"), "监听地址")
+	addr := flag.String("addr", envOr("ENGLEA_ADDR", "127.0.0.1:20808"), "监听地址")
 	dbPath := flag.String("db", envOr("ENGLEA_DB", "./data/englea.db"), "SQLite 数据库文件路径")
 	flag.Parse()
 

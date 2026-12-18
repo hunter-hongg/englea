@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] 后端 Go + Gin + `modernc.org/sqlite`，启动自动建表/迁移，开启外键与 WAL；默认监听 `127.0.0.1:8080`、默认数据库 `./data/englea.db`，支持参数/环境变量配置
+- [ ] 后端 Go + Gin + `modernc.org/sqlite`，启动自动建表/迁移，开启外键与 WAL；默认监听 `127.0.0.1:20808`、默认数据库 `./data/englea.db`，支持参数/环境变量配置
 - [ ] 前端 Vite + React + TS + Zustand + Tailwind v4，生产构建产物可被 Go 二进制 embed 并通过单进程访问页面与 `/api`
 - [ ] 一条命令同时启动前后端开发服务，Vite 将 `/api` 代理到后端
 - [ ] `GET/POST/PATCH/DELETE /api/decks` 完成词库列表、创建、重命名、删除，返回 `id/name/wordCount/createdAt`，错误为统一中文 JSON

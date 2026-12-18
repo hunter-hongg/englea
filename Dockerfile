@@ -27,12 +27,12 @@ RUN apk add --no-cache ca-certificates tzdata \
 COPY --from=server-builder /out/englea /usr/local/bin/englea
 
 USER englea
-ENV ENGLEA_ADDR=0.0.0.0:8080 \
+ENV ENGLEA_ADDR=0.0.0.0:20808 \
     ENGLEA_DB=/data/englea.db
-EXPOSE 8080
+EXPOSE 20808
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1:8080/api/decks || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:20808/api/decks || exit 1
 
 ENTRYPOINT ["/usr/local/bin/englea"]

@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-(cd server && go run ./cmd/englea -addr 127.0.0.1:8080 -db ../data/englea.db) &
+(cd server && go run ./cmd/englea -addr 127.0.0.1:20808 -db ../data/englea.db) &
 API_PID=$!
 
 pnpm --dir web dev &
