@@ -15,15 +15,15 @@ export function CenteredDialog({
   children,
 }: CenteredDialogProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[color:var(--scrim)] p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${maxWidthClass} rounded-2xl bg-white p-6 shadow-xl`}
+        className={`w-full ${maxWidthClass} dialog-shadow rounded-2xl border border-line bg-surface p-6`}
       >
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
+        <div className="flex items-center justify-between gap-4">
+          <h3 className="font-serif text-xl font-semibold text-ink">{title}</h3>
           {onClose && <CloseButton onClick={onClose} />}
         </div>
         <div className={onClose ? 'mt-4' : 'mt-3'}>{children}</div>

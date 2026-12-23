@@ -1,3 +1,5 @@
+import { CloseIcon } from './Icons';
+
 interface CloseButtonProps {
   onClick: () => void;
 }
@@ -7,17 +9,10 @@ export function CloseButton({ onClick }: CloseButtonProps) {
     <button
       type="button"
       aria-label="关闭"
-      className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+      className="cursor-pointer rounded-lg p-2 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
       onClick={onClick}
     >
-      <svg viewBox="0 0 20 20" fill="none" className="h-5 w-5" aria-hidden="true">
-        <path
-          d="M5 5l10 10M15 5L5 15"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      </svg>
+      <CloseIcon className="h-5 w-5" />
     </button>
   );
 }

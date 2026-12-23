@@ -3,10 +3,21 @@ import { useConfirmAction } from '../hooks/useConfirmAction';
 import { useAppStore } from '../store';
 import type { CustomField, FieldType, UpdateFieldPayload } from '../types';
 import { FIELD_TYPE_LABELS, FIELD_TYPE_OPTIONS, isSelectType } from '../constants';
-import { btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from '../ui';
+import {
+  btnGhost,
+  btnGhostDanger,
+  btnIcon,
+  btnPrimary,
+  btnSecondary,
+  fieldNoteClass,
+  inputClass,
+  labelClass,
+  linkClass,
+} from '../ui';
 import { errorMessage } from '../utils';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Drawer } from './Drawer';
+import { ArrowDownIcon, ArrowUpIcon } from './Icons';
 
 interface FieldDrawerProps {
   fields: CustomField[];
@@ -209,7 +220,7 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
               字段类型
             </label>
             {formMode.kind === 'edit' ? (
-              <div className="mt-1.5 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">
+              <div className="mt-1.5 rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-muted">
                 {FIELD_TYPE_LABELS[type]}（类型创建后不可修改）
               </div>
             ) : (
@@ -228,10 +239,10 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
             )}
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-soft">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="h-4 w-4 cursor-pointer rounded accent-[var(--brand)]"
               checked={required}
               onChange={(e) => setRequired(e.target.checked)}
             />
@@ -242,20 +253,16 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
             <div>
               <div className="flex items-center justify-between">
                 <span className={labelClass}>选项</span>
-                <button
-                  type="button"
-                  className="text-sm font-medium text-indigo-600 transition hover:text-indigo-700"
-                  onClick={addOption}
-                >
+                <button type="button" className={`${linkClass} text-sm`} onClick={addOption}>
                   + 添加选项
                 </button>
               </div>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className={`mt-1 ${fieldNoteClass}`}>
                 至少保留一个选项；删除已有选项会清除单词中已选的值。
               </p>
               <div className="mt-2 space-y-2">
                 {options.length === 0 && (
-                  <p className="text-xs text-slate-400">尚未配置选项，请至少添加一个。</p>
+                  <p className="text-xs text-muted">尚未配置选项，请至少添加一个。</p>
                 )}
                 {options.map((option, index) => (
                   <div key={option.key} className="flex gap-2">
@@ -270,24 +277,24 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
                     <button
                       type="button"
                       aria-label={`上移选项 ${index + 1}`}
-                      className={`${btnGhost} shrink-0 px-2`}
+                      className={`${btnIcon} h-9 w-9 border border-line`}
                       disabled={index === 0}
                       onClick={() => moveOption(index, -1)}
                     >
-                      ↑
+                      <ArrowUpIcon />
                     </button>
                     <button
                       type="button"
                       aria-label={`下移选项 ${index + 1}`}
-                      className={`${btnGhost} shrink-0 px-2`}
+                      className={`${btnIcon} h-9 w-9 border border-line`}
                       disabled={index === options.length - 1}
                       onClick={() => moveOption(index, 1)}
                     >
-                      ↓
+                      <ArrowDownIcon />
                     </button>
                     <button
                       type="button"
-                      className={`${btnGhost} shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700`}
+                      className={`${btnGhostDanger} shrink-0`}
                       onClick={() => removeOption(option.key)}
                     >
                       删除
@@ -299,10 +306,12 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
           )}
 
           {formError && (
-            <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</div>
+            <div className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-text">
+              {formError}
+            </div>
           )}
 
-          <div className="flex justify-end gap-3 border-t border-slate-200 pt-4">
+          <div className="flex justify-end gap-3 border-t border-line pt-4">
             <button
               type="button"
               className={btnSecondary}
@@ -319,38 +328,38 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
       ) : (
         <div>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-slate-500">自定义字段仅属于当前词库，不影响其他词库。</p>
+            <p className="text-sm text-muted">自定义字段仅属于当前词库，不影响其他词库。</p>
             <button type="button" className={`${btnPrimary} shrink-0`} onClick={openCreate}>
               新增字段
             </button>
           </div>
 
           {fields.length === 0 ? (
-            <div className="mt-6 rounded-xl border border-dashed border-slate-300 px-4 py-10 text-center">
-              <p className="text-sm font-medium text-slate-700">尚未定义自定义字段</p>
-              <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-slate-500">
+            <div className="mt-6 rounded-xl border border-dashed border-line-strong px-4 py-10 text-center">
+              <p className="text-sm font-medium text-ink">尚未定义自定义字段</p>
+              <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-muted">
                 可以添加例句、词频、日期或单多选等字段，让每个词库记录自己需要的信息。
               </p>
             </div>
           ) : (
             <ul className="mt-4 space-y-3">
               {fields.map((field, index) => (
-                <li key={field.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                <li key={field.id} className="rounded-xl border border-line bg-canvas p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-words font-medium text-slate-900">{field.name}</span>
+                        <span className="break-words font-medium text-ink">{field.name}</span>
                         {field.required && (
-                          <span className="rounded bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700">
+                          <span className="rounded-md bg-danger-bg px-1.5 py-0.5 text-xs font-medium text-danger-text">
                             必填
                           </span>
                         )}
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                        <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-ink-soft">
                           {FIELD_TYPE_LABELS[field.type]}
                         </span>
                       </div>
                       {isSelectType(field.type) && (
-                        <p className="mt-1.5 break-words text-xs text-slate-500">
+                        <p className="mt-1.5 break-words text-xs text-muted">
                           选项：{field.options.map((o) => o.label).join('、')}
                         </p>
                       )}
@@ -359,27 +368,27 @@ export function FieldDrawer({ fields, onClose }: FieldDrawerProps) {
                       <button
                         type="button"
                         aria-label={`上移字段 ${field.name}`}
-                        className={`${btnGhost} px-2`}
+                        className={btnIcon}
                         disabled={index === 0}
                         onClick={() => void moveField(index, -1)}
                       >
-                        ↑
+                        <ArrowUpIcon />
                       </button>
                       <button
                         type="button"
                         aria-label={`下移字段 ${field.name}`}
-                        className={`${btnGhost} px-2`}
+                        className={btnIcon}
                         disabled={index === fields.length - 1}
                         onClick={() => void moveField(index, 1)}
                       >
-                        ↓
+                        <ArrowDownIcon />
                       </button>
                       <button type="button" className={btnGhost} onClick={() => openEdit(field)}>
                         编辑
                       </button>
                       <button
                         type="button"
-                        className={`${btnGhost} text-red-600 hover:bg-red-50 hover:text-red-700`}
+                        className={btnGhostDanger}
                         onClick={() => confirmAction.request({ kind: 'deleteField', field })}
                       >
                         删除

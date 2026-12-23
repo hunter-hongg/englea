@@ -2,7 +2,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useAppStore } from '../store';
 import type { CustomField, Word, WordFormState } from '../types';
 import { POS_OPTIONS } from '../constants';
-import { btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from '../ui';
+import {
+  btnGhostDanger,
+  btnPrimary,
+  btnSecondary,
+  inputClass,
+  labelClass,
+  linkClass,
+} from '../ui';
 import { errorMessage } from '../utils';
 import {
   buildWordInput,
@@ -180,12 +187,12 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
       <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-full flex-col gap-6" noValidate>
         <div>
           <label htmlFor="word-spelling" className={labelClass}>
-            拼写 <span className="text-red-500">*</span>
+            拼写 <span className="text-danger-text">*</span>
           </label>
           <input
             id="word-spelling"
             autoFocus
-            className={`${inputClass} mt-1.5 text-base`}
+            className={`${inputClass} mt-1.5 font-serif text-lg`}
             value={form.spelling}
             onChange={(e) => {
               setForm((prev) => ({ ...prev, spelling: e.target.value }));
@@ -197,12 +204,12 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
             aria-describedby={fieldErrors.spelling ? 'word-spelling-error' : undefined}
           />
           {fieldErrors.spelling && (
-            <p id="word-spelling-error" className="mt-1 text-xs text-red-600">
+            <p id="word-spelling-error" className="mt-1 text-xs text-danger-text">
               {fieldErrors.spelling}
             </p>
           )}
           {mergeMode && (
-            <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-800">
+            <div className="mt-2 rounded-lg border border-warn-border bg-warn-bg px-3 py-2 text-sm leading-6 text-warn-ink">
               该词库已有相同拼写的单词，保存将合并到已有单词：追加本次释义与备注，不覆盖已有内容。
             </div>
           )}
@@ -210,12 +217,12 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
 
         <section>
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-800">
-              释义与词性 <span className="text-red-500">*</span>
+            <h3 className="font-serif text-base font-semibold text-ink">
+              释义与词性 <span className="text-danger-text">*</span>
             </h3>
           </div>
           {fieldErrors.senses && (
-            <p className="mt-1.5 text-xs text-red-600">{fieldErrors.senses}</p>
+            <p className="mt-1.5 text-xs text-danger-text">{fieldErrors.senses}</p>
           )}
           <div className="mt-2 space-y-2">
             {form.senses.map((sense, index) => {
@@ -240,7 +247,7 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
                       ))}
                     </select>
                     {posError && (
-                      <p id={`sense-${index}-pos-error`} className="mt-1 text-xs text-red-600">
+                      <p id={`sense-${index}-pos-error`} className="mt-1 text-xs text-danger-text">
                         {posError}
                       </p>
                     )}
@@ -261,7 +268,7 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
                     {definitionError && (
                       <p
                         id={`sense-${index}-definition-error`}
-                        className="mt-1 text-xs text-red-600"
+                        className="mt-1 text-xs text-danger-text"
                       >
                         {definitionError}
                       </p>
@@ -269,7 +276,7 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
                   </div>
                   <button
                     type="button"
-                    className={`${btnGhost} shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700`}
+                    className={`${btnGhostDanger} shrink-0`}
                     onClick={() => removeSense(index)}
                     disabled={form.senses.length <= 1}
                     aria-label="删除这条释义"
@@ -280,20 +287,16 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
               );
             })}
           </div>
-          <button
-            type="button"
-            className="mt-2 text-sm font-medium text-indigo-600 transition hover:text-indigo-700"
-            onClick={addSense}
-          >
+          <button type="button" className={`${linkClass} mt-3 text-sm`} onClick={addSense}>
             + 添加释义
           </button>
         </section>
 
         <section>
-          <h3 className="text-sm font-semibold text-slate-800">备注</h3>
+          <h3 className="font-serif text-base font-semibold text-ink">备注</h3>
           <div className="mt-2 space-y-2">
             {form.notes.length === 0 && (
-              <p className="text-xs text-slate-400">暂无备注，可点击下方按钮添加。</p>
+              <p className="text-xs text-muted">暂无备注，可点击下方按钮添加。</p>
             )}
             {form.notes.map((note, index) => (
               <div key={index} className="flex gap-2">
@@ -307,7 +310,7 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
                 />
                 <button
                   type="button"
-                  className={`${btnGhost} shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700`}
+                  className={`${btnGhostDanger} shrink-0`}
                   onClick={() => removeNote(index)}
                   aria-label="删除这条备注"
                 >
@@ -316,19 +319,15 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
               </div>
             ))}
           </div>
-          <button
-            type="button"
-            className="mt-2 text-sm font-medium text-indigo-600 transition hover:text-indigo-700"
-            onClick={addNote}
-          >
+          <button type="button" className={`${linkClass} mt-3 text-sm`} onClick={addNote}>
             + 添加备注
           </button>
         </section>
 
         {fields.length > 0 && (
           <section>
-            <h3 className="text-sm font-semibold text-slate-800">自定义字段</h3>
-            <div className="mt-2 space-y-4">
+            <h3 className="font-serif text-base font-semibold text-ink">自定义字段</h3>
+            <div className="mt-3 space-y-4">
               {fields.map((field) => (
                 <CustomFieldInput
                   key={field.id}
@@ -342,9 +341,11 @@ export function WordDrawer({ fields, word, onClose }: WordDrawerProps) {
           </section>
         )}
 
-        <div className="mt-auto space-y-3 border-t border-slate-200 pt-4">
+        <div className="mt-auto space-y-3 border-t border-line pt-4">
           {error && (
-            <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+            <div className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-text">
+              {error}
+            </div>
           )}
           <div className="flex justify-end gap-3">
             <button type="button" className={btnSecondary} onClick={handleClose} disabled={submitting}>

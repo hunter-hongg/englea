@@ -19,21 +19,25 @@ export function Drawer({ title, subtitle, onClose, children }: DrawerProps) {
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
-      <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} aria-hidden="true" />
+      <div
+        className="absolute inset-0 bg-[color:var(--scrim)]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative flex h-full w-full flex-col bg-white shadow-2xl sm:w-[580px] sm:max-w-[94vw]"
+        className="drawer-shadow relative flex h-full w-full flex-col border-l border-line bg-surface sm:w-[580px] sm:max-w-[94vw]"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+        <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-5 sm:px-6">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+            <h2 className="font-serif text-xl font-semibold text-ink">{title}</h2>
+            {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
           </div>
           <CloseButton onClick={onClose} />
         </header>
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-6">{children}</div>
       </aside>
     </div>
   );

@@ -27,9 +27,11 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <CenteredDialog title={title} maxWidthClass="max-w-sm">
-      <div className="whitespace-pre-line text-sm leading-6 text-slate-600">{message}</div>
+      <div className="whitespace-pre-line text-sm leading-6 text-ink-soft">{message}</div>
       {error && (
-        <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+        <div className="mt-3 rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-text">
+          {error}
+        </div>
       )}
       <div className="mt-6 flex justify-end gap-3">
         <button type="button" className={btnSecondary} onClick={onCancel} disabled={loading}>

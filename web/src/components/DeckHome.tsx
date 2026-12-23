@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { clothVar } from '../cloth';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { useAppStore } from '../store';
 import type { Deck } from '../types';
 import { errorMessage, formatDateTime } from '../utils';
-import { btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from '../ui';
+import { btnGhost, btnGhostDanger, btnPrimary, btnSecondary, inputClass, labelClass } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ErrorBanner } from './ErrorBanner';
+import { PlusIcon } from './Icons';
 import { Modal } from './Modal';
+import { ThemeToggle } from './ThemeToggle';
 
 type FormMode = { kind: 'create' } | { kind: 'rename'; deck: Deck };
 
@@ -56,20 +59,35 @@ export function DeckHome() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-12">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Englea 英语词库</h1>
-          <p className="mt-2 text-sm text-slate-500">
-            每个词库互相隔离，按自己的方式记录单词。
-          </p>
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-14">
+      <header className="flex flex-col gap-6 border-b border-line pb-7 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-start gap-4">
+          <span
+            aria-hidden="true"
+            className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-soft font-serif text-2xl font-semibold leading-none text-brand-soft-fg sm:flex"
+          >
+            E
+          </span>
+          <div>
+            <h1 className="font-serif text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
+              Englea
+            </h1>
+            <p className="mt-1.5 text-sm leading-6 text-muted">
+              英语词库。每个词库互相隔离，按自己的方式记录单词。
+            </p>
+          </div>
         </div>
-        <button type="button" className={btnPrimary} onClick={() => openForm({ kind: 'create' })}>
-          <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
-            <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          新建词库
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <button
+            type="button"
+            className={btnPrimary}
+            onClick={() => openForm({ kind: 'create' })}
+          >
+            <PlusIcon />
+            新建词库
+          </button>
+        </div>
       </header>
 
       {decksError && (
@@ -81,11 +99,14 @@ export function DeckHome() {
       )}
 
       {decksLoading && decks.length === 0 ? (
-        <p className="mt-12 text-center text-sm text-slate-500">正在加载词库…</p>
+        <p className="mt-16 text-center text-sm text-muted">正在加载词库…</p>
       ) : decks.length === 0 ? (
-        <section className="mt-10 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-          <h2 className="text-lg font-semibold text-slate-900">还没有词库</h2>
-          <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
+        <section className="mt-8 rounded-xl border border-dashed border-line-strong bg-surface px-6 py-16 text-center">
+          <span aria-hidden="true" className="font-serif text-5xl text-line-strong">
+            Aa
+          </span>
+          <h2 className="mt-4 font-serif text-2xl font-semibold text-ink">还没有词库</h2>
+          <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">
             创建第一个词库，开始记录你的英语单词。每个词库都有独立的单词和自定义字段。
           </p>
           <button
@@ -101,42 +122,52 @@ export function DeckHome() {
           {decks.map((deck) => (
             <article
               key={deck.id}
-              className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300 hover:shadow-md"
+              className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong"
             >
-              <button
-                type="button"
-                className="group min-w-0 flex-1 text-left"
-                onClick={() => void openDeck(deck.id)}
-              >
-                <h2 className="truncate text-lg font-semibold text-slate-900 group-hover:text-indigo-700">
-                  {deck.name}
-                </h2>
-                <p className="mt-2 text-sm text-slate-500">{deck.wordCount} 个单词</p>
-                <p className="mt-1 text-xs text-slate-400">创建于 {formatDateTime(deck.createdAt)}</p>
-              </button>
-              <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <span
+                aria-hidden="true"
+                className="block h-1.5 w-full"
+                style={{ backgroundColor: clothVar(deck.id) }}
+              />
+              <div className="flex flex-1 flex-col p-5">
                 <button
                   type="button"
-                  className={btnGhost}
+                  className="min-w-0 flex-1 cursor-pointer text-left"
                   onClick={() => void openDeck(deck.id)}
                 >
-                  进入词库
+                  <h2 className="truncate font-serif text-2xl font-semibold text-ink transition-colors group-hover:text-brand-text">
+                    {deck.name}
+                  </h2>
+                  <p className="mt-4 font-serif text-3xl text-ink">
+                    {deck.wordCount}
+                    <span className="ml-1.5 font-sans text-xs font-medium text-muted">个单词</span>
+                  </p>
+                  <p className="mt-1 text-xs text-muted">创建于 {formatDateTime(deck.createdAt)}</p>
                 </button>
-                <div className="flex items-center gap-1">
+                <div className="mt-5 flex items-center justify-between gap-2 border-t border-line pt-3">
                   <button
                     type="button"
-                    className={btnGhost}
-                    onClick={() => openForm({ kind: 'rename', deck })}
+                    className={`${btnGhost} -ml-2 text-brand-text hover:bg-brand-soft hover:text-brand-hover-text`}
+                    onClick={() => void openDeck(deck.id)}
                   >
-                    重命名
+                    进入词库
                   </button>
-                  <button
-                    type="button"
-                    className={`${btnGhost} text-red-600 hover:bg-red-50 hover:text-red-700`}
-                    onClick={() => deckDelete.request(deck)}
-                  >
-                    删除
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      onClick={() => openForm({ kind: 'rename', deck })}
+                    >
+                      重命名
+                    </button>
+                    <button
+                      type="button"
+                      className={btnGhostDanger}
+                      onClick={() => deckDelete.request(deck)}
+                    >
+                      删除
+                    </button>
+                  </div>
                 </div>
               </div>
             </article>
@@ -167,7 +198,9 @@ export function DeckHome() {
               />
             </div>
             {formError && (
-              <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</div>
+              <div className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-text">
+                {formError}
+              </div>
             )}
             <div className="flex justify-end gap-3 pt-1">
               <button

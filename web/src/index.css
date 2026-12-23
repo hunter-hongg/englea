@@ -1,11 +1,170 @@
 @import "tailwindcss";
 
+:root {
+  --canvas: #eff2ec;
+  --surface: #fbfcf9;
+  --surface-2: #e7ece4;
+  --ink: #16211b;
+  --ink-soft: #35453d;
+  --muted: #5f6f66;
+  --line: #d4dcd3;
+  --line-strong: #b4c0b6;
+
+  --brand: #1c6b52;
+  --brand-hover: #155542;
+  --brand-fg: #f7fbf8;
+  --brand-text: #185f49;
+  --brand-hover-text: #10483a;
+  --brand-soft: #dbebe2;
+  --brand-soft-fg: #114534;
+
+  --danger-text: #b3261e;
+  --danger-bg: #fbe9e6;
+  --danger-border: #ebc2bd;
+  --danger-solid: #b3261e;
+  --danger-solid-hover: #961d17;
+  --danger-fg: #fff7f6;
+
+  --warn-bg: #fbf1dc;
+  --warn-border: #e3cb98;
+  --warn-ink: #6f4a10;
+
+  --note-line: #c9975a;
+  --scrim: rgba(13, 24, 19, 0.5);
+  --toast-bg: #16211b;
+  --toast-fg: #f4f8f4;
+  --shadow-color: rgba(16, 33, 25, 0.16);
+
+  --cloth-1: #2e7a5e;
+  --cloth-2: #b07a2a;
+  --cloth-3: #4a6c8c;
+  --cloth-4: #a55343;
+  --cloth-5: #7b5a8a;
+}
+
+.dark {
+  --canvas: #0e1512;
+  --surface: #15201a;
+  --surface-2: #1c2b23;
+  --ink: #e8f0e9;
+  --ink-soft: #c2d0c7;
+  --muted: #93a69b;
+  --line: #28382f;
+  --line-strong: #3d5347;
+
+  --brand: #7ad5ac;
+  --brand-hover: #95e1be;
+  --brand-fg: #0a1f17;
+  --brand-text: #96dfbe;
+  --brand-hover-text: #b4ead2;
+  --brand-soft: #1b3a2e;
+  --brand-soft-fg: #b2ebd0;
+
+  --danger-text: #f39a91;
+  --danger-bg: #351c1a;
+  --danger-border: #5b2e2a;
+  --danger-solid: #e9837a;
+  --danger-solid-hover: #f19d95;
+  --danger-fg: #260b09;
+
+  --warn-bg: #33290f;
+  --warn-border: #5a4a24;
+  --warn-ink: #f0c87a;
+
+  --note-line: #b58247;
+  --scrim: rgba(4, 9, 7, 0.66);
+  --toast-bg: #e8f0e9;
+  --toast-fg: #101915;
+  --shadow-color: rgba(0, 0, 0, 0.55);
+
+  --cloth-1: #3e9577;
+  --cloth-2: #c7913f;
+  --cloth-3: #6387ab;
+  --cloth-4: #be6c5b;
+  --cloth-5: #9a78aa;
+}
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia,
+    "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-text: var(--brand-text);
+  --color-brand-hover-text: var(--brand-hover-text);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-fg: var(--brand-soft-fg);
+
+  --color-danger-text: var(--danger-text);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
+  --color-danger-fg: var(--danger-fg);
+
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-border: var(--warn-border);
+  --color-warn-ink: var(--warn-ink);
+  --color-note-line: var(--note-line);
+  --color-toast-bg: var(--toast-bg);
+  --color-toast-fg: var(--toast-fg);
+}
+
 @layer base {
   html {
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
-      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
   }
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+  ::selection {
+    background: var(--brand-soft);
+    color: var(--brand-soft-fg);
+  }
+  option {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  :where(a, button, [role="button"]):focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  :where(input, select, textarea):focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+  }
+}
+
+@utility dialog-shadow {
+  box-shadow: 0 24px 64px -20px var(--shadow-color);
+}
+
+@utility drawer-shadow {
+  box-shadow: -24px 0 64px -24px var(--shadow-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -21,7 +21,7 @@ export function CustomFieldInput({ field, value, onChange, error }: CustomFieldI
   const labelContent = (
     <>
       {field.name}
-      {field.required && <span className="ml-0.5 text-red-500">*</span>}
+      {field.required && <span className="ml-0.5 text-danger-text">*</span>}
     </>
   );
 
@@ -108,18 +108,18 @@ export function CustomFieldInput({ field, value, onChange, error }: CustomFieldI
           role="group"
           aria-label={field.name}
           aria-describedby={describedBy}
-          className="flex flex-wrap gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5"
+          className="flex flex-wrap gap-x-4 gap-y-2 rounded-lg border border-line bg-canvas px-3 py-2.5"
         >
           {field.options.map((option) => {
             const id = String(option.id);
             return (
               <label
                 key={option.id}
-                className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-700"
+                className="flex cursor-pointer items-center gap-1.5 text-sm text-ink-soft"
               >
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 cursor-pointer rounded accent-[var(--brand)]"
                   checked={arrValue.includes(id)}
                   onChange={() =>
                     onChange(
@@ -149,7 +149,7 @@ export function CustomFieldInput({ field, value, onChange, error }: CustomFieldI
       )}
       <div className="mt-1.5">{control}</div>
       {error && (
-        <p id={errorId} className="mt-1 text-xs text-red-600">
+        <p id={errorId} className="mt-1 text-xs text-danger-text">
           {error}
         </p>
       )}
