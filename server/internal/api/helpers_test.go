@@ -52,6 +52,19 @@ func (ts *testServer) do(method, path string, body any) *httptest.ResponseRecord
 	return w
 }
 
+func (ts *testServer) doRaw(method, path, body string) *httptest.ResponseRecorder {
+	ts.t.Helper()
+	var reader io.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, reader)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	ts.router.ServeHTTP(w, req)
+	return w
+}
+
 func decodeJSON[T any](t *testing.T, w *httptest.ResponseRecorder) T {
 	t.Helper()
 	var out T
