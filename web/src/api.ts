@@ -3,6 +3,7 @@ import type {
   CreateWordResult,
   CustomField,
   Deck,
+  ImportResult,
   SortKey,
   UpdateFieldPayload,
   Word,
@@ -126,4 +127,16 @@ export const api = {
 
   deleteWord: (id: number): Promise<void> =>
     request<void>(`/api/words/${id}`, { method: 'DELETE' }),
+
+  importDeck: (deckId: number, format: 'json' | 'csv', content: string): Promise<ImportResult> =>
+    request<ImportResult>(`/api/decks/${deckId}/import`, {
+      method: 'POST',
+      body: JSON.stringify({ format, content }),
+    }),
 };
+
+// Downloads are plain browser navigations, so the server's attachment header
+// names the file.
+export function exportDeckUrl(deckId: number, format: 'json' | 'csv'): string {
+  return `/api/decks/${deckId}/export?format=${format}`;
+}

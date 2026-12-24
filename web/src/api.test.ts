@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError } from './api';
+import { api, ApiError, exportDeckUrl } from './api';
 
 function stubFetch(impl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
   const mock = vi.fn(impl);
@@ -83,5 +83,19 @@ describe('api client', () => {
 
     const secondUrl = String(fetchMock.mock.calls[1][0]);
     expect(secondUrl).toBe('/api/decks/7/words/exists?spelling=%20a%2Bb%20');
+  });
+
+  it('posts import payloads and builds export URLs', async () => {
+    const fetchMock = stubFetch(async () =>
+      new Response(JSON.stringify({ created: 2, merged: 1 }), { status: 200 }),
+    );
+    const result = await api.importDeck(7, 'csv', '拼写,词性,释义');
+
+    expect(result).toEqual({ created: 2, merged: 1 });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/decks/7/import');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({ format: 'csv', content: '拼写,词性,释义' });
+    expect(exportDeckUrl(7, 'json')).toBe('/api/decks/7/export?format=json');
   });
 });

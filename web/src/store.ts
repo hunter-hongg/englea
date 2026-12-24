@@ -6,6 +6,7 @@ import type {
   CreateWordResult,
   CustomField,
   Deck,
+  ImportResult,
   SortKey,
   UpdateFieldPayload,
   Word,
@@ -72,6 +73,8 @@ interface AppState {
   createWord: (input: WordInput) => Promise<CreateWordResult>;
   updateWord: (id: number, input: WordInput) => Promise<Word>;
   deleteWord: (id: number) => Promise<void>;
+
+  importDeck: (format: 'json' | 'csv', content: string) => Promise<ImportResult>;
 
   checkDuplicate: (spelling: string) => Promise<boolean | null>;
   resetDuplicateHint: () => void;
@@ -267,6 +270,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     await get().loadDecks();
     get().notify('单词已删除');
+  },
+
+  importDeck: async (format, content) => {
+    const deckId = get().currentDeckId;
+    if (!deckId) throw new Error('未选择词库');
+    const result = await api.importDeck(deckId, format, content);
+    await Promise.all([get().loadDecks(), get().loadFields(), get().loadWords()]);
+    get().notify(`导入完成：新建 ${result.created}，合并 ${result.merged}`);
+    return result;
   },
 
   checkDuplicate: async (spelling) => {

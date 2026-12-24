@@ -9,6 +9,7 @@ import { btnGhost, btnIcon, btnPrimary, btnSecondary, inputClass } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ErrorBanner } from './ErrorBanner';
 import { FieldDrawer } from './FieldDrawer';
+import { ImportExportDialog } from './ImportExportDialog';
 import { ArrowLeftIcon, CloseIcon, PlusIcon, SearchIcon } from './Icons';
 import { ThemeToggle } from './ThemeToggle';
 import { WordCard } from './WordCard';
@@ -41,6 +42,7 @@ export function DeckDetail() {
   const [searchText, setSearchText] = useState(query);
   const [wordDrawer, setWordDrawer] = useState<{ word: Word | null } | null>(null);
   const [fieldDrawerOpen, setFieldDrawerOpen] = useState(false);
+  const [importExportOpen, setImportExportOpen] = useState(false);
   const wordDelete = useConfirmAction<Word>();
 
   useEffect(() => {
@@ -87,6 +89,17 @@ export function DeckDetail() {
           <ThemeToggle />
           <button type="button" className={btnSecondary} onClick={openFieldDrawer}>
             字段管理
+          </button>
+          <button
+            type="button"
+            className={btnSecondary}
+            onClick={() => {
+              setWordDrawer(null);
+              setFieldDrawerOpen(false);
+              setImportExportOpen(true);
+            }}
+          >
+            导入导出
           </button>
           <button type="button" className={btnPrimary} onClick={openCreateWord}>
             <PlusIcon />
@@ -275,6 +288,14 @@ export function DeckDetail() {
 
       {fieldDrawerOpen && (
         <FieldDrawer fields={fields} onClose={() => setFieldDrawerOpen(false)} />
+      )}
+
+      {importExportOpen && currentDeck && (
+        <ImportExportDialog
+          deckId={currentDeck.id}
+          deckName={currentDeck.name}
+          onClose={() => setImportExportOpen(false)}
+        />
       )}
 
       {wordDelete.target && (

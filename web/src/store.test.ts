@@ -313,3 +313,53 @@ describe('duplicate spelling check', () => {
     expect(useAppStore.getState().duplicateHint).toBeNull();
   });
 });
+
+describe('importDeck', () => {
+  it('reports the counts and reloads deck data', async () => {
+    useAppStore.setState({ currentDeckId: 1, words: [], total: 0, fields: [] });
+    const requested: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const { url, method } = parseRequest(input, init);
+        requested.push(`${method} ${url.pathname}`);
+        if (url.pathname === '/api/decks/1/import') {
+          expect(JSON.parse(String(init?.body))).toEqual({ format: 'csv', content: 'x' });
+          return jsonResponse({ created: 2, merged: 1 });
+        }
+        if (url.pathname === '/api/decks/1/words') {
+          return jsonResponse(makePage([makeWord({ id: 2, spelling: 'new' })], 2, 1));
+        }
+        if (url.pathname === '/api/decks/1/custom-fields') {
+          return jsonResponse([{ id: 3, deckId: 1, name: '等级', type: 'text', required: false, position: 0, options: [] }]);
+        }
+        if (url.pathname === '/api/decks') {
+          return jsonResponse([
+            { id: 1, name: 'Core', wordCount: 2, createdAt: '2026-12-17T00:00:00.000000Z' },
+          ]);
+        }
+        throw new Error(`unexpected request ${method} ${url.pathname}`);
+      }),
+    );
+
+    const result = await useAppStore.getState().importDeck('csv', 'x');
+    const state = useAppStore.getState();
+    expect(result).toEqual({ created: 2, merged: 1 });
+    expect(requested).toContain('GET /api/decks/1/custom-fields');
+    expect(state.words.map((w) => w.id)).toEqual([2]);
+    expect(state.toast?.message).toBe('导入完成：新建 2，合并 1');
+  });
+
+  it('keeps state untouched when the import fails', async () => {
+    useAppStore.setState({ currentDeckId: 1, words: [makeWord({ id: 9 })], total: 1 });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: '第 3 行：释义不能为空' }, 400)),
+    );
+
+    await expect(useAppStore.getState().importDeck('csv', 'x')).rejects.toThrow('第 3 行');
+    const state = useAppStore.getState();
+    expect(state.words.map((w) => w.id)).toEqual([9]);
+    expect(state.toast).toBeNull();
+  });
+});

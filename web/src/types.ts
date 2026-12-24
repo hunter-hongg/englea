@@ -66,6 +66,37 @@ export interface Word {
   updatedAt: string;
 }
 
+export interface ImportResult {
+  created: number;
+  merged: number;
+}
+
+export interface DeckExportValue {
+  name: string;
+  text?: string;
+  optionLabels?: string[];
+}
+
+export interface DeckExportField {
+  name: string;
+  type: string;
+  required: boolean;
+  options?: string[];
+}
+
+export interface DeckExportWord {
+  spelling: string;
+  senses: Sense[];
+  notes: string[];
+  customFieldValues: DeckExportValue[];
+}
+
+export interface DeckExport {
+  name: string;
+  fields: DeckExportField[];
+  words: DeckExportWord[];
+}
+
 export interface WordPage {
   items: Word[];
   total: number;
