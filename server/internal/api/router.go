@@ -24,6 +24,8 @@ func NewRouter(st *store.Store, static fs.FS) *gin.Engine {
 		api.POST("/decks", h.createDeck)
 		api.PATCH("/decks/:id", h.renameDeck)
 		api.DELETE("/decks/:id", h.deleteDeck)
+		api.GET("/decks/:deckId/export", h.exportDeck)
+		api.POST("/decks/:deckId/import", h.importDeck)
 
 		api.GET("/decks/:deckId/custom-fields", h.listFields)
 		api.POST("/decks/:deckId/custom-fields", h.createField)

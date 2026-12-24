@@ -419,48 +419,58 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 		return Word{}, false, err
 	}
 
+	wordID, merged, err := upsertWordTx(ctx, tx, deckID, fields, normalized, values)
+	if err != nil {
+		return Word{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Word{}, false, err
+	}
+	w, err := hydrateWord(ctx, s.db, wordID)
+	return w, merged, err
+}
+
+// upsertWordTx applies the create-or-merge semantics inside an existing
+// transaction, so single writes and batch imports share one code path.
+func upsertWordTx(ctx context.Context, tx *sql.Tx, deckID int64, fields []CustomField, normalized normalizedWordInput, values map[int64]normalizedFieldValue) (int64, bool, error) {
 	var existingID int64
-	err = tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(ctx, `
 		SELECT id FROM words WHERE deck_id = ? AND spelling_key = ?`, deckID, normalized.spellingKey).Scan(&existingID)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if err := enforceRequiredFields(fields, values); err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
 		now := nowString()
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO words (deck_id, spelling, spelling_key, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?)`, deckID, normalized.spelling, normalized.spellingKey, now, now)
 		if err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
 		wordID, err := res.LastInsertId()
 		if err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
 		if err := insertSenses(ctx, tx, wordID, 0, normalized.senses); err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
 		if err := insertNotes(ctx, tx, wordID, 0, normalized.notes); err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
 		if err := insertFieldValues(ctx, tx, wordID, values); err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
-		if err := tx.Commit(); err != nil {
-			return Word{}, false, err
-		}
-		w, err := hydrateWord(ctx, s.db, wordID)
-		return w, false, err
+		return wordID, false, nil
 	case err != nil:
-		return Word{}, false, err
+		return 0, false, err
 	}
 
 	// Merge into the existing word: append new senses, notes and only fill
 	// empty custom field values. Existing content is never overwritten.
 	existingSenses, err := loadSenses(ctx, tx, existingID)
 	if err != nil {
-		return Word{}, false, err
+		return 0, false, err
 	}
 	existingSenseKeys := make(map[string]bool, len(existingSenses))
 	for _, s := range existingSenses {
@@ -470,7 +480,7 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 	var nextSensePos int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COALESCE(MAX(position) + 1, 0) FROM senses WHERE word_id = ?`, existingID).Scan(&nextSensePos); err != nil {
-		return Word{}, false, err
+		return 0, false, err
 	}
 	for _, sn := range normalized.senses {
 		key := senseKey(sn.Pos, sn.Definition)
@@ -480,7 +490,7 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO senses (word_id, pos, definition, position) VALUES (?, ?, ?, ?)`,
 			existingID, sn.Pos, sn.Definition, nextSensePos); err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
 		nextSensePos++
 		existingSenseKeys[key] = true
@@ -489,13 +499,13 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 	var nextNotePos int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COALESCE(MAX(position) + 1, 0) FROM notes WHERE word_id = ?`, existingID).Scan(&nextNotePos); err != nil {
-		return Word{}, false, err
+		return 0, false, err
 	}
 	for _, note := range normalized.notes {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO notes (word_id, content, position) VALUES (?, ?, ?)`,
 			existingID, note, nextNotePos); err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
 		nextNotePos++
 	}
@@ -503,19 +513,19 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 	filledFields := make(map[int64]bool)
 	valueRows, err := tx.QueryContext(ctx, `SELECT DISTINCT field_id FROM word_field_values WHERE word_id = ?`, existingID)
 	if err != nil {
-		return Word{}, false, err
+		return 0, false, err
 	}
 	for valueRows.Next() {
 		var fieldID int64
 		if err := valueRows.Scan(&fieldID); err != nil {
 			valueRows.Close()
-			return Word{}, false, err
+			return 0, false, err
 		}
 		filledFields[fieldID] = true
 	}
 	if err := valueRows.Err(); err != nil {
 		valueRows.Close()
-		return Word{}, false, err
+		return 0, false, err
 	}
 	valueRows.Close()
 	for fieldID, val := range values {
@@ -523,18 +533,14 @@ func (s *Store) CreateOrMergeWord(ctx context.Context, deckID int64, input WordI
 			continue
 		}
 		if err := insertFieldValue(ctx, tx, existingID, fieldID, val); err != nil {
-			return Word{}, false, err
+			return 0, false, err
 		}
 	}
 
 	if _, err := tx.ExecContext(ctx, `UPDATE words SET updated_at = ? WHERE id = ?`, nowString(), existingID); err != nil {
-		return Word{}, false, err
+		return 0, false, err
 	}
-	if err := tx.Commit(); err != nil {
-		return Word{}, false, err
-	}
-	w, err := hydrateWord(ctx, s.db, existingID)
-	return w, true, err
+	return existingID, true, nil
 }
 
 func (s *Store) UpdateWord(ctx context.Context, id int64, input WordInput) (Word, error) {
